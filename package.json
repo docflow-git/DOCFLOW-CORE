@@ -4,10 +4,12 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",
+    "keycloak:up": "docker compose -f infra/docker-compose.yml up -d",
+    "keycloak:down": "docker compose -f infra/docker-compose.yml down",
     "dev:api": "npm run dev -w @docflow/api",
     "dev:admin": "npm run dev -w @docflow/admin",
     "dev:web": "npm run dev -w @docflow/web",
-    "build": "npm run build -w @docflow/shared && npm run build --workspaces --if-present",
+    "build": "npm run build -w @docflow/shared && npm run build -w @docflow/auth && npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   }
 }

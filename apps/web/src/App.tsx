@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
+import { authFetch, keycloak } from './keycloak';
 
 export default function App() {
-  const [health, setHealth] = useState<string>('loading...');
+  const [me, setMe] = useState<string>('loading...');
 
   useEffect(() => {
-    fetch('/api/health')
+    authFetch('/api/me')
       .then((r) => r.json())
-      .then((d) => setHealth(`${d.service}: ${d.status}`))
-      .catch(() => setHealth('api unreachable'));
+      .then((d) => setMe(JSON.stringify(d, null, 2)))
+      .catch(() => setMe('api unreachable'));
   }, []);
 
   return (
     <main style={{ fontFamily: 'sans-serif', padding: 32 }}>
       <h1>DocFlow</h1>
-      <p>API status: {health}</p>
+      <p>Signed in as {keycloak.tokenParsed?.preferred_username}</p>
+      <pre>{me}</pre>
+      <button onClick={() => keycloak.logout({ redirectUri: window.location.origin })}>Log out</button>
     </main>
   );
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '@docflow/auth';
 import { AppController } from './app.controller';
 
-@Module({ controllers: [AppController] })
+@Module({ imports: [AuthModule], controllers: [AppController] })
 export class AppModule {}
