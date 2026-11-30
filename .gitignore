@@ -3,3 +3,11 @@ dist
 .env
 *.log
 .DS_Store
+
+
+# Keycloak env files with real values
+infra/keycloak/env/*.env
+!infra/keycloak/env/local.env
+.env.local
+.env.*.local
+

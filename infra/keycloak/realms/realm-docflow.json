@@ -1,0 +1,231 @@
+{
+  "realm": "docflow",
+  "displayName": "DocFlow",
+  "loginTheme": "docflow",
+  "enabled": true,
+  "sslRequired": "$(env:KC_SSL_REQUIRED:-external)",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "verifyEmail": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+"passwordPolicy": "length(10) and upperCase(1) and lowerCase(1) and digits(1) and notUsername and notEmail",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+"ssoSessionIdleTimeoutRememberMe": 604800,
+"ssoSessionMaxLifespanRememberMe": 2592000,
+"editUsernameAllowed": false,
+  "smtpServer": {
+    "host": "$(env:SMTP_HOST:-mailpit)",
+    "port": "$(env:SMTP_PORT:-1025)",
+    "from": "$(env:SMTP_FROM:-no-reply@docflow.test)",
+    "auth": "$(env:SMTP_AUTH:-false)",
+    "starttls": "$(env:SMTP_STARTTLS:-false)",
+    "user": "$(env:SMTP_USER:-)",
+    "password": "$(env:SMTP_PASSWORD:-)"
+  },
+  "clients": [
+    {
+      "clientId": "core-store",
+      "name": "DocFlow Core Store",
+      "enabled": true,
+      "publicClient": true,
+      "frontchannelLogout": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:CORE_STORE_URL:-http://localhost:5181)/*"
+      ],
+      "webOrigins": [
+        "$(env:CORE_STORE_URL:-http://localhost:5181)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:CORE_STORE_URL:-http://localhost:5181)/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "core-website",
+      "name": "DocFlow Website",
+      "enabled": true,
+      "publicClient": true,
+      "frontchannelLogout": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
+      ],
+      "webOrigins": [
+        "$(env:CORE_WEBSITE_URL:-http://localhost:3010)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
+      }
+    },
+    {
+      "clientId": "core-accounts",
+      "name": "DocFlow Core Accounts",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "frontchannelLogout": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)/*"
+      ],
+      "webOrigins": [
+        "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)/*##$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "core-api",
+      "name": "DocFlow Core API",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "clientAuthenticatorType": "client-secret",
+      "secret": "$(env:CORE_API_SECRET)",
+      "frontchannelLogout": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "kyb-web",
+      "name": "DocFlow KYB Web",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "frontchannelLogout": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:KYB_WEB_URL:-http://localhost:5174)/*"
+      ],
+      "webOrigins": [
+        "$(env:KYB_WEB_URL:-http://localhost:5174)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:KYB_WEB_URL:-http://localhost:5174)/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "kyb-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "kyb-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "rootUrl": "$(env:KYB_WEB_URL:-http://localhost:5174)"
+    },
+    {
+      "clientId": "kyb-api",
+      "name": "DocFlow KYB API",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "frontchannelLogout": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "$(env:KYB_API_SECRET)",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-core-api",
+      "enabled": true,
+      "serviceAccountClientId": "core-api",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
+    }
+  ],
+  "internationalizationEnabled": false,
+  "supportedLocales": ["en"],
+  "defaultLocale": "en"
+}

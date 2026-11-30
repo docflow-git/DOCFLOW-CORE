@@ -1,0 +1,31 @@
+:root {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --background: 0 0% 100%;        --foreground: 261 27% 17%;
+  --card: 0 0% 100%;              --card-foreground: 261 27% 17%;
+  --primary: 258 59% 62%;         --primary-foreground: 0 0% 100%;
+  --secondary: 266 90% 96%;       --secondary-foreground: 261 27% 17%;
+  --muted: 0 0% 98%;              --muted-foreground: 0 0% 36%;
+  --accent: 266 90% 96%;          --accent-foreground: 258 59% 52%;
+  --destructive: 0 84% 60%;       --destructive-foreground: 210 40% 98%;
+  --border: 0 0% 86%;             --input: 0 0% 86%;              --ring: 258 59% 62%;
+  --radius: 0.5rem;
+  --page: 0 0% 100%;              /* white */
+  --brand: 135 101 215;  --brand-soft: 242 235 254;  --ink: 39 31 54;
+  --sidebar: 255 255 255; --sidebar-hover: 241 243 247; --sidebar-card: 238 240 245;
+  --sidebar-text: 59 66 86; --sidebar-muted: 107 115 133;
+}
+.dark {
+  color-scheme: dark;
+  --background: 261 27% 17%;  --foreground: 0 0% 100%;
+  --card: 261 25% 21%;        --card-foreground: 0 0% 100%;
+  --primary: 258 80% 70%;     --primary-foreground: 0 0% 100%;
+  --secondary: 261 22% 26%;   --secondary-foreground: 0 0% 100%;
+  --muted: 261 22% 24%;       --muted-foreground: 261 20% 80%;
+  --accent: 261 30% 28%;      --accent-foreground: 0 0% 100%;
+  --destructive: 0 63% 45%;   --destructive-foreground: 0 0% 100%;
+  --border: 261 18% 32%;      --input: 261 18% 32%;               --ring: 258 80% 70%;
+  --page: 261 27% 17%;
+  --brand: 167 139 250;  --brand-soft: 68 52 104;  --ink: 255 255 255;
+  --sidebar: 39 31 54;  --sidebar-hover: 62 50 86;  --sidebar-card: 50 40 70;
+  --sidebar-text: 255 255 255;  --sidebar-muted: 200 190 222;
+}

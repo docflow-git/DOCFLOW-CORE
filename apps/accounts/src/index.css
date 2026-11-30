@@ -1,0 +1,9 @@
+@import "@docflow/ui/styles.css";
+
+/* Tailwind only scans this app by default; the shared components live in packages/ui. */
+@source "../../../packages/ui/src";
+
+/* No global reset in the shared styles, so drop the browser's default 8px body margin. */
+body {
+  margin: 0;
+}

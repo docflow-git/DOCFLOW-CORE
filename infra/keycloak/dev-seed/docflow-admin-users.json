@@ -1,0 +1,23 @@
+{
+  "realm": "docflow-admin",
+  "users": [
+    {
+      "username": "super@docflow.test",
+      "email": "super@docflow.test",
+      "firstName": "Super",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "SuperAdmin123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "platform_admin"
+      ]
+    }
+  ]
+}

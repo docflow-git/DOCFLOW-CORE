@@ -1,29 +1,115 @@
+name: docflow-keycloak
+
 services:
-  keycloak-db:
+  # PostgreSQL for apps/api (separate from Keycloak's own database).
+  # Roles are created by infra/postgres/init/01-roles.sql on first start.
+  api-db:
     image: postgres:16
     environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: keycloak
+      POSTGRES_DB: docflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
     volumes:
-      - keycloak-db:/var/lib/postgresql/data
+      - api-db-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # pgAdmin for api-db. Dev only. http://localhost:5062  login: dev@docflow.ae / admin
+  # Server password for docflow_owner / docflow_app: same as the username (see postgres/init/01-roles.sql).
+  api-pgadmin:
+    image: dpage/pgadmin4:latest
+    environment:
+      PGADMIN_DEFAULT_EMAIL: dev@docflow.ae
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "127.0.0.1:5062:80"   # 5050/5052/8082 are used by other pgadmin instances
+    volumes:
+      - api-pgadmin-data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      api-db:
+        condition: service_healthy
+
+  # Redis for apps/api (cache, queues, rate limits). Dev only: no password.
+  api-redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6381:6379"   # 6379/6380 are used by other projects
+    volumes:
+      - api-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak-db:
+    image: postgres:16
+    env_file:
+      - ./keycloak/env/local.env
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
-    command: start-dev --import-realm
-    environment:
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: keycloak
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: start-dev
+    env_file:
+      - ./keycloak/env/local.env
     ports:
       - "8080:8080"
     volumes:
-      - ./keycloak:/opt/keycloak/data/import
+      # DocFlow login theme (Keycloakify). Build it first: pnpm --filter @docflow/accounts build-keycloak-theme
+      # Then restart Keycloak so it loads the JAR: docker compose -f infra/docker-compose.yml restart keycloak
+      - ../apps/accounts/dist_keycloak:/opt/keycloak/providers:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          grep -q '"status": "UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
     depends_on:
-      - keycloak-db
+      keycloak-db:
+        condition: service_healthy
+
+  keycloak-config:
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    env_file:
+      - ./keycloak/env/local.env
+    volumes:
+      - ./keycloak:/config:ro
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit
+    env_file:
+      - ./keycloak/env/local.env
+    ports:
+      - "8026:8025"   # UI (8025 is often taken by other projects)
+      - "1026:1025"   # SMTP from the host; containers still use mailpit:1025
 
 volumes:
-  keycloak-db:
+  api-db-data:
+  api-pgadmin-data:
+  api-redis-data:
+  keycloak-db-data:

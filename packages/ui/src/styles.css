@@ -1,0 +1,117 @@
+/*
+ * DocFlow design tokens + fonts. Matches docflow.ae: deep plum, violet gradient, Poppins, big radii, pill buttons.
+ * Tailwind v4 WITHOUT its global reset (preflight): the Keycloak default pages that fall back to Keycloakify's own
+ * CSS must not be restyled. Our pages wrap themselves in `.df-root`, which carries a small scoped reset.
+ */
+@import "@fontsource/poppins/latin-300.css";
+@import "@fontsource/poppins/latin-400.css";
+@import "@fontsource/poppins/latin-500.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource-variable/cairo/wght.css";
+
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
+
+@theme {
+  /* Arabic falls back to Cairo (geometric, pairs with Poppins) */
+  --font-sans: "Poppins", "Cairo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: "Cairo Variable", "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #ffffff;
+  --color-foreground: #271f36;
+  --color-muted: #f8f8fc;
+  --color-muted-foreground: #6b6a78;
+  --color-card: #ffffff;
+  --color-card-foreground: #271f36;
+  --color-border: #e8e3f3;
+  --color-input: #cfc9de;
+  --color-ring: #7350ff;
+  --color-placeholder: #9a96ab;
+
+  --color-primary: #6a45c9;
+  --color-primary-hover: #5a37b5;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #ede5ff;
+  --color-accent-foreground: #4a2fa0;
+
+  --color-destructive: #b42318;
+  --color-destructive-soft: #fef3f2;
+  --color-destructive-border: #fecdca;
+  --color-success: #067647;
+  --color-success-soft: #ecfdf3;
+  --color-success-border: #abefc6;
+  --color-info: #4a2fa0;
+  --color-info-soft: #f4efff;
+  --color-info-border: #ddd0fb;
+  --color-warning: #93370d;
+  --color-warning-soft: #fffaeb;
+  --color-warning-border: #fedf89;
+
+  --color-brand: #271f36;
+  --color-brand-foreground: #f3edff;
+  --color-brand-muted: #cbbcf2;
+
+  --background-image-brand-gradient: linear-gradient(135deg, #5b3bc2 0%, #8765d7 100%);
+  --shadow-card: 0 20px 50px -20px rgb(39 31 54 / 0.25), 0 2px 6px -2px rgb(39 31 54 / 0.08);
+
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 1.75rem;
+}
+
+/* Scoped reset, applied by the DocFlow Template only. It lives in the base layer so utilities always win. */
+@layer base {
+  .df-root,
+  .df-root *,
+  .df-root *::before,
+  .df-root *::after {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: var(--color-border);
+  }
+  .df-root {
+    font-family: var(--font-sans);
+    color: var(--color-foreground);
+    background: var(--color-muted);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+  .df-root[dir="rtl"] {
+    font-family: var(--font-arabic);
+  }
+  .df-root :where(h1, h2, h3, p, ul, ol, figure) {
+    margin: 0;
+  }
+  .df-root :where(ul, ol) {
+    list-style: none;
+    padding: 0;
+  }
+  .df-root :where(button, input) {
+    font: inherit;
+    color: inherit;
+    margin: 0;
+  }
+  .df-root :where(button) {
+    background: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .df-root :where(a) {
+    color: var(--color-primary);
+    text-decoration: none;
+  }
+  .df-root :where(a):hover {
+    text-decoration: underline;
+  }
+  .df-root :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
