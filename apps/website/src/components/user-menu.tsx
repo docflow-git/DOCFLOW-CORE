@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { useAuth } from "@/components/auth-provider";
 
 /** Where signed-in customers open and manage their DocFlow products (Core Store). */
-const ACCESS_URL = process.env.NEXT_PUBLIC_STORE_URL ?? "http://localhost:5181";
+const ACCESS_URL = process.env.NEXT_PUBLIC_STORE_URL ?? "http://localhost:3003";
 
 function Avatar({ className }: { className: string }) {
   return (

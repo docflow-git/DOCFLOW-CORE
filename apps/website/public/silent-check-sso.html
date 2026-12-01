@@ -1,0 +1,9 @@
+<!doctype html>
+<html>
+  <body>
+    <script>
+      // Keycloak's hidden iframe lands here; hand the result to the parent page.
+      parent.postMessage(location.href, location.origin);
+    </script>
+  </body>
+</html>

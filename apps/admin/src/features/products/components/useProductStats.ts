@@ -6,7 +6,7 @@ export function useProductStats<P extends Product>(products: P[], subs: Subscrip
   return useMemo(() => {
     const rows = products.map((p) => {
       const mine = subs.filter((s) => s.product === p.code);
-      const live = mine.filter((s) => s.status !== 'canceled');
+      const live = mine.filter((s) => s.status === 'active' || s.status === 'trialing' || s.status === 'past_due'); // not unpaid checkouts, expired or canceled
       return { ...p, subscribers: live.length, mrr: mine.filter((s) => s.status === 'active').reduce((a, s) => a + monthlyValue(s), 0) };
     });
     return { rows, subscribers: rows.reduce((a, r) => a + r.subscribers, 0), mrr: rows.reduce((a, r) => a + r.mrr, 0) };

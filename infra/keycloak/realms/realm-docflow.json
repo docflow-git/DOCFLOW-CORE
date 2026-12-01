@@ -2,6 +2,7 @@
   "realm": "docflow",
   "displayName": "DocFlow",
   "loginTheme": "docflow",
+  "accountTheme": "docflow-account",
   "enabled": true,
   "sslRequired": "$(env:KC_SSL_REQUIRED:-external)",
   "registrationAllowed": true,
@@ -42,14 +43,14 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "$(env:CORE_STORE_URL:-http://localhost:5181)/*"
+        "$(env:CORE_STORE_URL:-http://localhost:3003)/*"
       ],
       "webOrigins": [
-        "$(env:CORE_STORE_URL:-http://localhost:5181)"
+        "$(env:CORE_STORE_URL:-http://localhost:3003)"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CORE_STORE_URL:-http://localhost:5181)/*"
+        "post.logout.redirect.uris": "$(env:CORE_STORE_URL:-http://localhost:3003)/*"
       },
       "protocolMappers": [
         {
@@ -85,7 +86,20 @@
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
-      }
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "core-accounts",

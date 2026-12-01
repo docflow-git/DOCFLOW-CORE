@@ -54,7 +54,7 @@ All files are in `env/` and list the same keys.
 | Name | Required | Dev value | Production source |
 |---|---|---|---|
 | `KC_SSL_REQUIRED` | no (default `external`) | `none` | `external` |
-| `CORE_STORE_URL` | no | http://localhost:5181 | pipeline variable (https) |
+| `CORE_STORE_URL` | no | http://localhost:3003 | pipeline variable (https) |
 | `CORE_ACCOUNTS_URL` | no | http://localhost:5182 | pipeline variable (https) |
 | `CORE_WEBSITE_URL` | no | http://localhost:3010 | pipeline variable (https) |
 | `KYB_WEB_URL` | no | http://localhost:5174 | pipeline variable (https) |
@@ -70,7 +70,7 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 
 | Realm | Client | Type | Used by |
 |---|---|---|---|
-| docflow | `core-store` | public, PKCE S256 | Core Store (5181) |
+| docflow | `core-store` | public, PKCE S256 | Core Store (3003) |
 | docflow | `core-website` | public, PKCE S256 | Marketing website (3010): sign in / sign up |
 | docflow | `core-accounts` | public, PKCE S256 | Core Accounts (5182) |
 | docflow | `core-api` | confidential, service account | Core API (manages users) |

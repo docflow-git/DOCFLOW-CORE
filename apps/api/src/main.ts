@@ -16,6 +16,7 @@ import rateLimitConfig from "./config/rate-limit.config";
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false, // registered below with an explicit size limit
+    rawBody: true, // keeps req.rawBody: Stripe signs the exact bytes of the webhook body
   });
   const cfg = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
   const rateLimit = app.get<ConfigType<typeof rateLimitConfig>>(rateLimitConfig.KEY, { strict: false });

@@ -45,7 +45,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       kc.current = client;
       try {
-        const authenticated = await client.init({ onLoad: "check-sso", pkceMethod: "S256", checkLoginIframe: false });
+        const authenticated = await client.init({
+          onLoad: "check-sso",
+          pkceMethod: "S256",
+          checkLoginIframe: false,
+          // Check for an existing session in a hidden iframe, so the page does not bounce through Keycloak on every load.
+          silentCheckSsoRedirectUri: window.location.origin + "/silent-check-sso.html"
+        });
+        if (authenticated && client.token) {
+          // First call after login creates the customer's profile row in the Core database (GET /v1/me syncs it).
+          const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4101/api";
+          fetch(`${api}/v1/me`, { headers: { Authorization: `Bearer ${client.token}` } }).catch(() => {});
+        }
         if (!cancelled) {
           setSignedIn(authenticated);
           const t = client.tokenParsed as { given_name?: string; family_name?: string; name?: string; preferred_username?: string; email?: string } | undefined;

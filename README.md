@@ -6,7 +6,7 @@ pnpm workspaces monorepo (`corepack enable` once, then pnpm 12 is picked up from
 |---|---|---|
 | `apps/api` | NestJS (only backend: `/v1`, `/admin`, `/internal`, `/webhooks`) | 4101 |
 | `apps/admin` | Vite + React (Core Admin dashboard, calls api `/admin/*`) | 5180 (proxies `/api` → api) |
-| `apps/store` | Vite + React (Core Store) | 5181 (proxies `/api` → api) |
+| `apps/store` | Next.js + Tailwind + shadcn (Core Store) | 3003 (proxies `/api` → api) |
 | `apps/accounts` | Keycloak login theme `docflow` (Keycloakify, see `apps/accounts/README.md`) | 5182 |
 | `packages/ui` | Design tokens, fonts and shadcn-style components | – |
 | `packages/shared` | shared TS types | – |

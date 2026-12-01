@@ -1,7 +1,6 @@
-import { makeListSlice, later } from '@/shared/lib/list-slice';
-import { organisations as data } from '@/shared/lib/mock-data';
+import { makeListSlice } from '@/shared/lib/list-slice';
 import type { Organisation } from '@/shared/lib/mock-data';
+import { listOrganisations } from './api';
 
-// Swap for: authFetch('/api/v1/admin/organisations').then((r) => r.json())
-const { reducer, load, patch } = makeListSlice<Organisation>('organisations', () => later(data));
-export { reducer as organisationsReducer, load as loadOrganisations, patch as patchOrganisations };
+const { reducer, load } = makeListSlice<Organisation>('organisations', listOrganisations);
+export { reducer as organisationsReducer, load as loadOrganisations };

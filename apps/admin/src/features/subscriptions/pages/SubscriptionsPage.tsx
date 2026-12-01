@@ -3,13 +3,13 @@ import { CreditCard } from 'lucide-react';
 import { AsyncBoundary, PageHeader, Panel, SearchInput, Select } from '@/shared/ui';
 import { useList } from '@/app/useList';
 import { loadSubscriptions } from '../slice';
-import { SubscriptionsTable, productName, statusLabel } from '../components/SubscriptionsTable';
+import { SubscriptionsTable, statusLabel } from '../components/SubscriptionsTable';
 
 export function SubscriptionsPage() {
   const subs = useList('subscriptions', loadSubscriptions);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
-  const rows = subs.items.filter((s) => (status === 'all' || s.status === status) && `${s.org} ${productName(s.product)} ${s.plan}`.toLowerCase().includes(q.toLowerCase()));
+  const rows = subs.items.filter((s) => (status === 'all' || s.status === status) && `${s.org} ${s.productName} ${s.plan}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <PageHeader title="Subscriptions" subtitle="Who is subscribed to what, and what it earns each month." />

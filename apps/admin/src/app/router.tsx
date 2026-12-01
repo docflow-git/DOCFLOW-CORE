@@ -8,6 +8,9 @@ import { SubscriptionsPage } from '@/features/subscriptions';
 import { PlansPage } from '@/features/plans';
 import { SettingsPage } from '@/features/settings';
 import { ProductsPage } from '@/features/products';
+import { AuditLogPage } from '@/features/audit-log';
+import { OutboxPage } from '@/features/outbox';
+import { TransactionsPage } from '@/features/transactions';
 
 export const router = createBrowserRouter([
   {
@@ -19,6 +22,9 @@ export const router = createBrowserRouter([
       { path: '/subscriptions', element: <SubscriptionsPage /> },
       { path: '/products', element: <ProductsPage /> },
       { path: '/plans', element: <PlansPage /> },
+      { path: '/transactions', element: <TransactionsPage /> },
+      { path: '/outbox', element: <OutboxPage /> },
+      { path: '/audit-log', element: <AuditLogPage /> },
       { path: '/settings', element: <SettingsPage /> },
       { path: '*', element: <ComingSoonPage /> },
     ],

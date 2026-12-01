@@ -1,0 +1,99 @@
+import { Injectable } from "@nestjs/common";
+import type Stripe from "stripe";
+import type { EntityManager } from "typeorm";
+import { firstRow } from "../../common/utils/db";
+import { writeOutboxEvent } from "../outbox/outbox-writer";
+
+export type SyncOutcome = "processed" | "ignored";
+
+/** Where a change comes from: a Stripe webhook event, or one of our own jobs (reconciliation). Stored in audit_log. */
+export interface SyncSource {
+  /** evt_... for a webhook, a job id for our own jobs. */
+  id: string;
+  /** Stripe event type, or "reconciliation". */
+  type: string;
+  actor: "stripe" | "system";
+  /** Unix seconds. A change older than what the row already holds is ignored (webhooks can arrive out of order). */
+  created: number;
+}
+
+const ts = (n?: number | null) => (n ? new Date(n * 1000) : null);
+const live = (s: string) => s === "active" || s === "trialing";
+
+type SubRow = {
+  id: string; org_id: string; product_code: string; plan_id: string; status: string;
+  features: Record<string, unknown>; quantity: number; last_stripe_event_at: Date | null;
+};
+
+/**
+ * Applies one Stripe subscription to our `subscriptions` row, and writes the audit_log row and (for activation and
+ * cancellation) the outbox_events row that go with a status change. Used by the webhook and by the daily reconciliation,
+ * so both behave the same.
+ */
+@Injectable()
+export class SubscriptionSyncService {
+  async sync(m: EntityManager, sub: Stripe.Subscription, source: SyncSource): Promise<SyncOutcome> {
+    const row = firstRow<SubRow>(
+      await m.query(
+        `SELECT id, org_id, product_code, plan_id, status, features, quantity, last_stripe_event_at
+           FROM subscriptions WHERE stripe_subscription_id = $1 FOR UPDATE`,
+        [sub.id],
+      ),
+    );
+    // Stripe can be faster than our own insert at checkout. Throwing fails the event, and the retry queue tries it again.
+    if (!row) throw new Error(`Subscription ${sub.id} is not in the database yet`);
+    if (row.last_stripe_event_at && new Date(row.last_stripe_event_at).getTime() / 1000 > source.created) return "ignored"; // older than what we hold
+
+    const item = sub.items.data[0];
+    const start = item?.current_period_start ?? null;
+    const end = item?.current_period_end ?? null;
+    const periodOk = !!start && !!end && end > start;
+    const endedAt = sub.status === "canceled" ? ts(sub.ended_at) ?? new Date() : ts(sub.ended_at);
+
+    // An UPDATE ... RETURNING is answered as [rows, rowCount]: firstRow() gives the row. Its version is the one AFTER this update.
+    const updated = firstRow<{ version: number; current_period_end: Date | null; trial_end: Date | null }>(
+      await m.query(
+        `UPDATE subscriptions SET
+            status=$2, stripe_price_id=COALESCE($3, stripe_price_id), trial_start=$4, trial_end=$5,
+            current_period_start=$6, current_period_end=$7, cancel_at_period_end=$8, canceled_at=$9, ended_at=$10,
+            last_stripe_event_at=to_timestamp($11::double precision)
+          WHERE id=$1 RETURNING version, current_period_end, trial_end`,
+        [
+          row.id, sub.status, item?.price?.id ?? null, ts(sub.trial_start), ts(sub.trial_end),
+          periodOk ? ts(start) : null, periodOk ? ts(end) : null, sub.cancel_at_period_end, ts(sub.canceled_at), endedAt, source.created,
+        ],
+      ),
+    );
+
+    if (row.status !== sub.status) {
+      const action = live(sub.status) && !live(row.status) ? "subscription.activated" : sub.status === "canceled" ? "subscription.canceled" : "subscription.updated";
+      await this.audit(m, source, row, action, { status: [row.status, sub.status] }, {});
+
+      // Tell the product (kyb, ...) about activation and cancellation. A worker delivers outbox rows later.
+      if (action !== "subscription.updated") {
+        await writeOutboxEvent(m, {
+          eventType: action,
+          aggregateType: "subscription",
+          aggregateId: row.id,
+          aggregateVersion: updated?.version as number, // checked by writeOutboxEvent: never null
+          orgId: row.org_id,
+          destination: row.product_code,
+          payload: {
+            subscriptionId: row.id, orgId: row.org_id, productCode: row.product_code, planId: row.plan_id,
+            status: sub.status, features: row.features, quantity: row.quantity,
+            currentPeriodEnd: updated?.current_period_end ?? null, trialEnd: updated?.trial_end ?? null,
+          },
+        });
+      }
+    }
+    return "processed";
+  }
+
+  audit(m: EntityManager, source: SyncSource, row: { id: string; org_id: string }, action: string, changes: object, extra: object) {
+    return m.query(
+      `INSERT INTO audit_log (actor_type, actor_id, org_id, action, target_type, target_id, changes, metadata)
+       VALUES ($1,$2,$3,$4,'subscription',$5,$6::jsonb,$7::jsonb)`,
+      [source.actor, source.id, row.org_id, action, row.id, JSON.stringify(changes), JSON.stringify({ stripeEventType: source.type, ...extra })],
+    );
+  }
+}

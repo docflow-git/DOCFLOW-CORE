@@ -5,7 +5,7 @@ import "./index.css";
 
 // Served by Keycloak (window.kcContext exists): the DocFlow login theme.
 // Served on its own (localhost:5182 / accounts.docflow.ae): the account area. Loaded lazily so the theme bundle stays small.
-const AccountApp = lazy(() => import("./account/AccountApp").then(m => ({ default: m.AccountApp })));
+const AccountApp = lazy(() => import("./account-app/AccountApp").then(m => ({ default: m.AccountApp })));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

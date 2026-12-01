@@ -2,10 +2,14 @@ import { Badge, Table, TBody, Td, Th, THead, Tr } from '@/shared/ui';
 import { aed } from '@/shared/lib/format';
 import { monthlyValue, type SubStatus, type Subscription } from '@/shared/lib/mock-data';
 
-const variant = { active: 'success', trialing: 'info', past_due: 'warning', canceled: 'danger' } as const;
-export const statusLabel: Record<SubStatus, string> = { active: 'Active', trialing: 'Trialing', past_due: 'Past due', canceled: 'Canceled' };
-// Product names will come from the products API once subscriptions are served by the API.
-export const productName = (code: string) => code;
+const variant = {
+  active: 'success', trialing: 'info', past_due: 'warning', unpaid: 'warning', canceled: 'danger',
+  incomplete: 'neutral', incomplete_expired: 'neutral', paused: 'neutral',
+} as const satisfies Record<SubStatus, string>;
+export const statusLabel: Record<SubStatus, string> = {
+  active: 'Active', trialing: 'Trialing', past_due: 'Past due', unpaid: 'Unpaid', canceled: 'Canceled',
+  incomplete: 'Awaiting payment', incomplete_expired: 'Expired', paused: 'Paused',
+};
 
 export const SubStatusBadge = ({ status }: { status: SubStatus }) => <Badge variant={variant[status]}>{statusLabel[status]}</Badge>;
 
@@ -20,7 +24,7 @@ export function SubscriptionsTable({ rows }: { rows: Subscription[] }) {
         {rows.map((s) => (
           <Tr key={s.id}>
             <Td className="pl-6 font-medium">{s.org}</Td>
-            <Td>{productName(s.product)}</Td>
+            <Td>{s.productName}</Td>
             <Td className="text-muted-foreground">{s.plan}</Td>
             <Td><SubStatusBadge status={s.status} /></Td>
             <Td className="text-right">{s.seats}</Td>

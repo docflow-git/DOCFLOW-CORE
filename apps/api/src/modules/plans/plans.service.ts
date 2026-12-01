@@ -27,6 +27,28 @@ export class PlansService {
     });
   }
 
+  /** Store view: active + public plans of one product, without internal fields. */
+  async listPublic(productCode: string) {
+    const rows = await this.repo.find({
+      where: { productCode, status: "active", isPublic: true },
+      order: { sortOrder: "ASC", createdAt: "ASC" },
+    });
+    return rows.map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      description: p.description,
+      priceAmount: p.priceAmount,
+      currency: p.currency,
+      billingInterval: p.billingInterval,
+      intervalCount: p.intervalCount,
+      vatInclusive: p.vatInclusive,
+      trialDays: p.trialDays,
+      features: p.features,
+      seatsIncluded: p.seatsIncluded,
+    }));
+  }
+
   async get(id: string) {
     const p = await this.repo.findOne({ where: { id } });
     if (!p || p.status === "discarded") throw new NotFoundException("Plan not found");
