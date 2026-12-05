@@ -223,6 +223,82 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "crm-web",
+      "name": "DocFlow CRM Web",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "frontchannelLogout": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:CRM_WEB_URL:-http://localhost:5179)/*",
+        "$(env:CRM_WEB_DOCKER_URL:-http://localhost:8088)/*"
+      ],
+      "webOrigins": [
+        "$(env:CRM_WEB_URL:-http://localhost:5179)",
+        "$(env:CRM_WEB_DOCKER_URL:-http://localhost:8088)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:CRM_WEB_URL:-http://localhost:5179)/*##$(env:CRM_WEB_DOCKER_URL:-http://localhost:8088)/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "crm-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "crm-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "rootUrl": "$(env:CRM_WEB_URL:-http://localhost:5179)"
+    },
+    {
+      "clientId": "crm-api",
+      "name": "DocFlow CRM API",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "frontchannelLogout": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "$(env:CRM_API_SECRET)",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [

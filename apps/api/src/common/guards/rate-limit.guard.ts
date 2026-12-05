@@ -7,7 +7,7 @@ import type { Request, Response } from "express";
 import { ensureRequestId } from "../utils/request-id";
 import rateLimitConfig from "../../config/rate-limit.config";
 import type { AuthUser } from "../../modules/auth/auth.types";
-import { BILLING_LIMIT_KEY, ORG_CREATE_LIMIT_KEY } from "../decorators/rate-limit.decorator";
+import { BILLING_LIMIT_KEY, INVITE_LIMIT_KEY, ORG_CREATE_LIMIT_KEY } from "../decorators/rate-limit.decorator";
 
 /** Key kinds, also used in logs: user, staff, client (service), org, ip. */
 type KeyType = "u" | "s" | "c" | "o" | "ip";
@@ -35,7 +35,7 @@ type Req = Request & { id?: string; user?: AuthUser };
  *   /internal/*  -> c:<azp>           RL_INTERNAL_PER_MIN
  *   other routes -> u:<user id>       RL_READ_PER_MIN (GET) / RL_WRITE_PER_MIN (everything else)
  *   no user      -> ip:<client ip>    RL_ANON_PER_MIN
- * @OrgCreateLimit() / @BillingLimit() add a second, stricter counter on top.
+ * @OrgCreateLimit() / @BillingLimit() / @InviteLimit() add a second, stricter counter on top.
  * Use @SkipThrottle() from @nestjs/throttler to exempt a route (health, webhooks).
  */
 @Injectable()
@@ -118,6 +118,9 @@ export class RateLimitGuard implements CanActivate {
           ? { bucket: "billing", keyType: "o", id: orgId, limit: limits.billingPerMin, ttlMs: MINUTE }
           : { bucket: "billing", keyType: "u", id: user.id, limit: limits.billingPerMin, ttlMs: MINUTE },
       );
+    }
+    if (user?.azp && this.reflector.getAllAndOverride<boolean>(INVITE_LIMIT_KEY, targets)) {
+      checks.push({ bucket: "invite", keyType: "c", id: user.azp, limit: limits.invitePerMin, ttlMs: MINUTE });
     }
     return checks;
   }

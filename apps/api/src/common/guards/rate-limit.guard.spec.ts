@@ -11,7 +11,7 @@ import { buildRateLimitConfig } from "../../config/rate-limit.config";
 import authConfig from "../../modules/auth/auth.config";
 import { AuthModule } from "../../modules/auth/auth.module";
 import { KeycloakJwtService } from "../../modules/auth/keycloak-jwt.service";
-import { OrgCreateLimit } from "../decorators/rate-limit.decorator";
+import { InviteLimit, OrgCreateLimit } from "../decorators/rate-limit.decorator";
 import rateLimitConfig from "../../config/rate-limit.config";
 
 const ISS = {
@@ -44,6 +44,11 @@ class InternalController {
   @Get("ping") ping() { return { ok: true }; }
 }
 
+@Controller({ path: "internal/users", version: "1" })
+class InviteStubController {
+  @Post("invite") @InviteLimit() invite() { return { ok: true }; }
+}
+
 @Controller({ path: "admin", version: "1" })
 class AdminController {
   @Get("ping") ping() { return { ok: true }; }
@@ -74,7 +79,7 @@ async function start(env: Record<string, string> = {}) {
   try {
     const mod = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [authConfig, rateLimitConfig] }), AuthModule],
-      controllers: [ThingsController, InternalController, AdminController, HealthStubController, OpenController],
+      controllers: [ThingsController, InternalController, InviteStubController, AdminController, HealthStubController, OpenController],
       providers: [...GLOBAL_GUARDS],
     })
       .overrideProvider(KeycloakJwtService)
@@ -170,6 +175,24 @@ describe("rate limiting (memory store)", () => {
     }
     assert.equal((await call("GET", "/v1/internal/ping", "svc:kyb-api")).status, 429);
     assert.equal((await call("GET", "/v1/internal/ping", "svc:other-client")).status, 200);
+  });
+
+  it("@InviteLimit: 60 invites a minute per service client, on top of the internal limit", async () => {
+    const { call } = await start();
+    for (let i = 1; i <= 60; i++) assert.equal((await call("POST", "/v1/internal/users/invite", "svc:crm-api")).status, 201, `invite ${i}`);
+    const res = await call("POST", "/v1/internal/users/invite", "svc:crm-api");
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("ratelimit-limit"), "60");
+    // another client has its own counter, and the client's other internal calls are not blocked by the invite cap
+    assert.equal((await call("POST", "/v1/internal/users/invite", "svc:kyb-api")).status, 201);
+    assert.equal((await call("GET", "/v1/internal/ping", "svc:crm-api")).status, 200);
+  });
+
+  it("RL_INVITE_PER_MIN changes the invite cap", async () => {
+    const { call } = await start({ RL_INVITE_PER_MIN: "2" });
+    await call("POST", "/v1/internal/users/invite", "svc:crm-api");
+    await call("POST", "/v1/internal/users/invite", "svc:crm-api");
+    assert.equal((await call("POST", "/v1/internal/users/invite", "svc:crm-api")).status, 429);
   });
 
   it("staff are limited per staff id on /admin", async () => {

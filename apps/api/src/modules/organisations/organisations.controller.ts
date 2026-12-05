@@ -17,7 +17,9 @@ export class OrganisationsController {
   }
 
   /**
-   * POST /v1/organisations { name, billingEmail? }.
+   * POST /v1/organisations { name, billingEmail?, product? }.
+   * `product` (saved as created_from_product) comes from the calling client when it belongs to a product (a different one in the body: 403);
+   * otherwise the body must send it (422 PRODUCT_REQUIRED). Names are unique per owner per product.
    * 409 ORG_LIMIT_REACHED at the per-user limit (ORG_LIMIT_PER_USER, default 5), 409 ORG_NAME_TAKEN for a duplicate name.
    * Rate limited: the normal write limit plus RL_ORG_CREATE_PER_HOUR per user.
    */

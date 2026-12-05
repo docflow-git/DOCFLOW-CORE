@@ -58,10 +58,13 @@ All files are in `env/` and list the same keys.
 | `CORE_ACCOUNTS_URL` | no | http://localhost:5182 | pipeline variable (https) |
 | `CORE_WEBSITE_URL` | no | http://localhost:3010 | pipeline variable (https) |
 | `KYB_WEB_URL` | no | http://localhost:5174 | pipeline variable (https) |
+| `CRM_WEB_URL` | no | http://localhost:5179 | pipeline variable (https) |
+| `CRM_WEB_DOCKER_URL` | no | http://localhost:8088 (CRM frontend in Docker) | pipeline variable (https) |
 | `CORE_ADMIN_URL` | no | http://localhost:5180 | pipeline variable (https) |
 | `CORE_API_SECRET` | **yes, no default** | dev-core-api-secret | Azure Key Vault |
 | `CORE_ADMIN_API_SECRET` | **yes, no default** | dev-core-admin-api-secret | Azure Key Vault |
 | `KYB_API_SECRET` | **yes, no default** | dev-kyb-api-secret | Azure Key Vault |
+| `CRM_API_SECRET` | **yes, no default** | dev-crm-api-secret | Azure Key Vault |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | no | mailpit / 1025 / no-reply@docflow.test | real mail provider / Key Vault |
 
 A missing secret variable makes the import fail; it never falls back to a dev secret.
@@ -76,6 +79,8 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 | docflow | `core-api` | confidential, service account | Core API (manages users) |
 | docflow | `kyb-web` | public, PKCE S256 | KYB dashboard (5174) |
 | docflow | `kyb-api` | confidential, service account only | KYB backend calling Core `/internal/*` |
+| docflow | `crm-web` | public, PKCE S256 | CRM frontend (5179 dev, 8088 in Docker) |
+| docflow | `crm-api` | confidential, service account only | CRM backend (3000) calling Core `/internal/*` |
 | docflow-admin | `core-admin` | public, PKCE S256 | Core Admin (5180) |
 | docflow-admin | `core-admin-api` | confidential, service account | Core API (invites and manages staff) |
 
@@ -83,6 +88,7 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 
 - Core API accepts tokens with `aud = core-api` (`/v1`, `/internal`).
 - KYB API accepts tokens with `aud = kyb-api` (`kyb-web` tokens carry both `core-api` and `kyb-api`).
+- CRM API accepts tokens with `aud = crm-api` (`crm-web` tokens carry both `core-api` and `crm-api`).
 - `/admin` accepts only `docflow-admin` realm tokens (`platform_admin` or `support`).
 - `/webhooks/stripe` is verified by the Stripe signature, not Keycloak.
 

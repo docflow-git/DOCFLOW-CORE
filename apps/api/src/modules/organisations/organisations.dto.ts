@@ -2,11 +2,15 @@ import { z } from "zod";
 import { ZodDto } from "../../common/pipes/zod-dto";
 import { ORGANISATION_STATUSES, type OrganisationStatus } from "./organisation.entity";
 
-/** POST /v1/organisations. The owner is always the signed-in customer; billing email defaults to theirs. */
+/**
+ * POST /v1/organisations. The owner is always the signed-in customer; billing email defaults to theirs.
+ * `product` is the product the organisation is created from; without it, the calling client's product is used.
+ */
 export class CreateOrganisationDto extends ZodDto(
   z.object({
     name: z.string().trim().min(2).max(150),
     billingEmail: z.string().trim().toLowerCase().email().max(254).optional(),
+    product: z.string().trim().regex(/^[a-z][a-z0-9_]{1,30}$/, "Not a product code").optional(),
   }),
 ) {}
 

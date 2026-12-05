@@ -17,6 +17,7 @@ const schema = z
     RL_ORG_CREATE_PER_HOUR: perMinute(5),
     RL_BILLING_PER_MIN: perMinute(10),
     RL_INTERNAL_PER_MIN: perMinute(1000),
+    RL_INVITE_PER_MIN: perMinute(60),
     RL_ADMIN_PER_MIN: perMinute(120),
     RL_ANON_PER_MIN: perMinute(30),
   })
@@ -47,6 +48,7 @@ export function buildRateLimitConfig(source: NodeJS.ProcessEnv = process.env) {
       orgCreatePerHour: env.RL_ORG_CREATE_PER_HOUR,
       billingPerMin: env.RL_BILLING_PER_MIN,
       internalPerMin: env.RL_INTERNAL_PER_MIN,
+      invitePerMin: env.RL_INVITE_PER_MIN,
       adminPerMin: env.RL_ADMIN_PER_MIN,
       anonPerMin: env.RL_ANON_PER_MIN,
     },

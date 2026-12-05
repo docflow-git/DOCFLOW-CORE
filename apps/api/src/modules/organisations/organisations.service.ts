@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Inject, Injectable, UnprocessableEntityException } from "@nestjs/common";
 import type { ConfigType } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
@@ -31,6 +31,7 @@ export class OrganisationsService {
   async create(auth: AuthUser, dto: CreateOrganisationDto): Promise<OrganisationView> {
     const profile = await this.profileOf(auth);
     const limit = this.cfg.limitPerUser;
+    const product = await this.productFor(dto.product, auth);
 
     try {
       return await this.ds.transaction(async (m) => {
@@ -46,8 +47,8 @@ export class OrganisationsService {
         }
 
         const [org] = await m.query(
-          `INSERT INTO organisations (name, owner_user_id, billing_email, signup_source) VALUES ($1,$2,$3,'self') RETURNING ${COLUMNS}`,
-          [dto.name, profile.id, dto.billingEmail ?? profile.email],
+          `INSERT INTO organisations (name, owner_user_id, billing_email, signup_source, created_from_product) VALUES ($1,$2,$3,'self',$4) RETURNING ${COLUMNS}`,
+          [dto.name, profile.id, dto.billingEmail ?? profile.email, product],
         );
         await m.query(
           `INSERT INTO organisation_owner_history (org_id, from_user_id, to_user_id, changed_by, reason) VALUES ($1,NULL,$2,$2,'created')`,
@@ -57,16 +58,48 @@ export class OrganisationsService {
           `INSERT INTO audit_log (actor_type, actor_id, actor_email, org_id, action, target_type, target_id, changes, metadata)
            VALUES ('user', $1, $2, $3::uuid, 'organisation.created', 'organisation', $4::text, $5::jsonb, '{}'::jsonb)`,
           // org_id is a uuid column and target_id a text column, so they must be two parameters with explicit types.
-          [profile.id, profile.email, org.id, org.id, JSON.stringify({ name: [null, dto.name] })],
+          [profile.id, profile.email, org.id, org.id, JSON.stringify({ name: [null, dto.name], createdFromProduct: [null, product] })],
         );
         return org as OrganisationView;
       });
     } catch (e) {
       if ((e as { code?: string }).code === "23505") {
-        throw new ConflictException({ message: "You already have an organisation with this name", code: "ORG_NAME_TAKEN" });
+        throw new ConflictException({ message: "You already have an organisation with this name for this product", code: "ORG_NAME_TAKEN" });
       }
       throw e;
     }
+  }
+
+  /**
+   * The product a new organisation belongs to. A caller that is a product (token `azp` = its keycloak_client_id or
+   * api_client_id) creates for that product only; `product` in the body may repeat it but not change it (403).
+   * Any other caller (e.g. the store) must send `product`. There is no default. Retired products take no new organisations.
+   */
+  private async productFor(requested: string | undefined, auth: AuthUser): Promise<string> {
+    const own: { code: string; status: string }[] = auth.azp
+      ? await this.ds.query(`SELECT code, status FROM products WHERE keycloak_client_id = $1 OR api_client_id = $1`, [auth.azp])
+      : [];
+    const required = () => new UnprocessableEntityException({ message: "Send the product this organisation is for", code: "PRODUCT_REQUIRED" });
+
+    let product: { code: string; status: string } | undefined;
+    if (own.length) {
+      if (requested) {
+        product = own.find((p) => p.code === requested);
+        if (!product) throw new ForbiddenException({ message: "You can only create organisations for the product you are using", code: "PRODUCT_MISMATCH" });
+      } else {
+        // keycloak_client_id is not unique: a client shared by several products must say which one.
+        if (own.length > 1) throw required();
+        product = own[0];
+      }
+    } else {
+      if (!requested) throw required();
+      [product] = await this.ds.query(`SELECT code, status FROM products WHERE code = $1`, [requested]);
+    }
+
+    if (!product || product.status === "retired") {
+      throw new UnprocessableEntityException({ message: `Unknown product "${requested ?? product?.code}"`, code: "UNKNOWN_PRODUCT" });
+    }
+    return product.code;
   }
 
   private async profileOf(auth: AuthUser) {

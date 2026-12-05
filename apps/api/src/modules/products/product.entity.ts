@@ -13,6 +13,8 @@ export class Product {
   @Column({ name: "app_url", type: "text" }) appUrl!: string;
   @Column({ name: "internal_api_url", type: "text", nullable: true }) internalApiUrl!: string | null;
   @Column({ name: "keycloak_client_id", type: "text", nullable: true }) keycloakClientId!: string | null;
+  /** Keycloak service client of the product's backend (token azp on /v1/internal/*). Set by migration, not through the admin form. */
+  @Column({ name: "api_client_id", type: "text", nullable: true }) apiClientId!: string | null;
   @Column({ type: "text", default: "coming_soon" }) status!: ProductStatus;
   @Column({ name: "sort_order", type: "int", default: 100 }) sortOrder!: number;
   @Column({ name: "default_trial_days", type: "int", default: 0 }) defaultTrialDays!: number;

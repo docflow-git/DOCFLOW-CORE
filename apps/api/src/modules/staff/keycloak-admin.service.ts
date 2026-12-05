@@ -1,11 +1,23 @@
 import { BadGatewayException, Inject, Injectable, Logger } from "@nestjs/common";
-import type { ConfigType } from "@nestjs/config";
 import staffConfig from "./staff.config";
+
+/** What this client needs to reach one realm's admin API. Staff and customer realms each get their own instance. */
+export interface KeycloakAdminSettings {
+  baseUrl: string;
+  realm: string;
+  clientId: string;
+  clientSecret?: string;
+  /** Staff invitation only (sendInviteEmail). */
+  loginClientId?: string;
+  adminUrl?: string;
+  inviteLifespanSeconds?: number;
+}
 
 export interface KcUser {
   id: string;
   username?: string;
   email?: string;
+  emailVerified?: boolean;
   firstName?: string;
   lastName?: string;
   enabled?: boolean;
@@ -13,13 +25,13 @@ export interface KcUser {
   requiredActions?: string[];
 }
 
-/** Thin client for the Keycloak admin REST API of the docflow-admin realm, using the core-admin-api service account. */
+/** Thin client for the Keycloak admin REST API of one realm (docflow-admin by default), using a service account. */
 @Injectable()
 export class KeycloakAdminService {
   private readonly log = new Logger("KeycloakAdmin");
   private token?: { value: string; expiresAt: number };
 
-  constructor(@Inject(staffConfig.KEY) private readonly cfg: ConfigType<typeof staffConfig>) {}
+  constructor(@Inject(staffConfig.KEY) private readonly cfg: KeycloakAdminSettings) {}
 
   private get adminBase() { return `${this.cfg.baseUrl}/admin/realms/${this.cfg.realm}`; }
 
@@ -92,7 +104,7 @@ export class KeycloakAdminService {
   /** Emails the "set your password" link (Keycloak sends it through the realm SMTP; Mailpit in dev). */
   async sendInviteEmail(userId: string): Promise<void> {
     const q = new URLSearchParams({
-      client_id: this.cfg.loginClientId,
+      client_id: this.cfg.loginClientId ?? "",
       redirect_uri: `${this.cfg.adminUrl}/`,
       lifespan: String(this.cfg.inviteLifespanSeconds),
     });
@@ -100,6 +112,28 @@ export class KeycloakAdminService {
       await this.call(`/users/${userId}/execute-actions-email?${q}`, { method: "PUT", body: JSON.stringify(["UPDATE_PASSWORD", "UPDATE_PROFILE"]) }),
       "send the invitation email",
     );
+  }
+
+  /**
+   * Creates a customer: enabled, email not verified, NO password. Returns the new id, or undefined when the email is
+   * already taken (409), which happens when two invites for the same address race.
+   */
+  async createCustomerUser(u: { email: string; firstName: string; lastName: string }): Promise<string | undefined> {
+    const res = await this.call(`/users`, {
+      method: "POST",
+      body: JSON.stringify({ username: u.email, email: u.email, firstName: u.firstName, lastName: u.lastName, enabled: true, emailVerified: false }),
+    });
+    if (res.status === 409) return undefined;
+    await this.ok(res, "create user");
+    const id = res.headers.get("location")?.split("/").pop();
+    if (!id) throw new BadGatewayException("Identity provider did not return the new user id");
+    return id;
+  }
+
+  /** Keycloak emails the person a one-time link for these actions (through the realm SMTP). The link is never returned to callers. */
+  async executeActionsEmail(userId: string, o: { actions: string[]; clientId: string; redirectUri: string; lifespanSeconds: number }): Promise<void> {
+    const q = new URLSearchParams({ client_id: o.clientId, redirect_uri: o.redirectUri, lifespan: String(o.lifespanSeconds) });
+    await this.ok(await this.call(`/users/${userId}/execute-actions-email?${q}`, { method: "PUT", body: JSON.stringify(o.actions) }), "send the invitation email");
   }
 
   async deleteUser(userId: string): Promise<void> {
