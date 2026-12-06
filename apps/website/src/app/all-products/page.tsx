@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AllProducts } from "@/components/all-products";
+import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export default function AllProductsPage() {
       <main>
         <AllProducts />
       </main>
+      <Footer />
     </>
   );
 }

@@ -12,6 +12,8 @@ export interface OrganisationRow extends Organisation {
   subscriptionsActive: number;
   /** Products the organisation currently has (any subscription not canceled or expired). */
   products: { code: string; name: string; status: string }[];
+  /** The product the organisation was created from. */
+  createdFrom: { code: string; name: string };
 }
 
 const SELECT = `
@@ -24,7 +26,9 @@ const SELECT = `
   (SELECT count(*)::int FROM subscriptions s WHERE s.org_id = o.id AND s.status IN ('active','trialing','past_due')) AS "subscriptionsActive",
   COALESCE((SELECT json_agg(json_build_object('code', s.product_code, 'name', COALESCE(pr.name, s.product_code), 'status', s.status) ORDER BY s.product_code)
               FROM subscriptions s LEFT JOIN products pr ON pr.code = s.product_code
-             WHERE s.org_id = o.id AND s.status NOT IN ('canceled','incomplete_expired')), '[]'::json) AS "products"`;
+             WHERE s.org_id = o.id AND s.status NOT IN ('canceled','incomplete_expired')), '[]'::json) AS "products",
+  json_build_object('code', o.created_from_product, 'name',
+    COALESCE((SELECT pr.name FROM products pr WHERE pr.code = o.created_from_product), o.created_from_product)) AS "createdFrom"`;
 
 const FROM = `FROM organisations o JOIN users u ON u.id = o.owner_user_id`;
 
@@ -35,7 +39,8 @@ export function buildWhere(f: OrganisationFilter): { sql: string; params: unknow
   const bind = (v: unknown) => `$${params.push(v)}`;
   if (f.status?.length) where.push(`o.status = ANY(${bind(f.status)}::text[])`);
   if (f.productCode) {
-    where.push(`EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.product_code = ${bind(f.productCode)} AND s.status NOT IN ('canceled','incomplete_expired'))`);
+    const p = bind(f.productCode);
+    where.push(`(o.created_from_product = ${p} OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.product_code = ${p} AND s.status NOT IN ('canceled','incomplete_expired')))`);
   }
   if (f.q) {
     const like = bind(`%${f.q.replace(/[\\%_]/g, "\\$&")}%`);

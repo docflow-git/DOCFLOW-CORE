@@ -25,7 +25,8 @@ export function OrganisationsTable({ rows, onView }: Props) {
             <Td><p className="text-muted-foreground">{o.owner}</p><p className="select-all font-mono text-[11px] text-muted-foreground/70" title="User ID">{o.ownerId}</p></Td>
             <Td>
               <div className="flex flex-wrap gap-1">
-                {o.products.length ? o.products.map((p) => <Badge key={p.code} variant={p.status === 'active' || p.status === 'trialing' ? 'info' : 'warning'} title={p.status}>{p.name}</Badge>) : <span className="text-muted-foreground">—</span>}
+                {o.products.map((p) => <Badge key={p.code} variant={p.status === 'active' || p.status === 'trialing' ? 'info' : 'warning'} title={p.status}>{p.name}</Badge>)}
+                {!o.products.some((p) => p.code === o.createdFrom.code) && <Badge variant="neutral" title="Created from this product; not subscribed to it">{o.createdFrom.name} · no subscription</Badge>}
               </div>
             </Td>
             <Td>

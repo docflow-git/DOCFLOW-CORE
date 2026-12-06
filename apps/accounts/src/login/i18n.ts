@@ -13,6 +13,12 @@ const { useI18n, ofTypeI18n } = i18nBuilder
     brandHeadline: "One account for every DocFlow product",
     brandSubline: "Sign in once and move between your DocFlow tools without signing in again.",
     brandProducts: "KYB · E-invoicing · Suite · Workspace",
+    // Staff (docflow-admin realm)
+    adminBadge: "Admin",
+    adminBrandHeadline: "DocFlow Admin",
+    adminBrandSubline: "Manage products, plans, customers and billing in one place.",
+    adminBrandNote: "Staff access only. Activity is logged.",
+    adminSignInSubtitle: "Sign in with your DocFlow staff account.",
     footerCopyright: "© DocFlow",
     footerPrivacy: "Privacy",
     footerTerms: "Terms",

@@ -33,7 +33,7 @@ export class ListOrganisationsQueryDto extends ZodDto(
       (v) => (typeof v === "string" && v.trim() !== "" ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined),
       z.array(z.enum(ORGANISATION_STATUSES)).optional(),
     ),
-    /** Only organisations that currently have this product. */
+    /** Only organisations created from this product, or currently subscribed to it. */
     productCode: z.preprocess(blank, z.string().trim().regex(/^[a-z][a-z0-9_]{1,30}$/, "Not a product code").optional()),
     /** Matches organisation name or code, billing email or owner email. */
     q: z.preprocess(blank, z.string().trim().max(100).optional()),
@@ -67,6 +67,7 @@ export interface AdminOrganisationView {
   suspendedAt: Date | null;
   subscriptions: { total: number; active: number };
   products: { code: string; name: string; status: string }[];
+  createdFrom: { code: string; name: string };
   createdAt: Date;
   updatedAt: Date;
 }

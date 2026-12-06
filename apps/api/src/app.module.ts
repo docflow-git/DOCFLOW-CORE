@@ -31,7 +31,7 @@ import { EmailOutboxModule } from './modules/email-outbox/email-outbox.module';
     ConfigModule.forRoot({
       isGlobal: true,
       load: [appConfig, databaseConfig, rateLimitConfig, storageConfig, stripeConfig, organisationConfig],
-      envFilePath: ['.env.local', '.env'],
+      envFilePath: '.env',
     }),
     DatabaseModule,
     RedisModule,

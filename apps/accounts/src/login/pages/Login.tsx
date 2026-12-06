@@ -25,7 +25,7 @@ export default function Login(props: PageProps<"login.ftl">) {
       kcContext={kcContext}
       i18n={i18n}
       title={msgStr("signInTitle")}
-      description={msgStr("signInSubtitle")}
+      description={msgStr(realm.name === "docflow-admin" ? "adminSignInSubtitle" : "signInSubtitle")}
       documentTitle={`${msgStr("signInTitle")} | ${realm.displayName || realm.name}`}
     >
       {realm.password ? (

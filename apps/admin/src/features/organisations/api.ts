@@ -11,6 +11,7 @@ interface ApiOrganisation {
   status: Organisation['status'];
   subscriptions: { total: number; active: number };
   products: Organisation['products'];
+  createdFrom: Organisation['createdFrom'];
   createdAt: string;
 }
 interface ApiPage { items: ApiOrganisation[]; totalPages: number }
@@ -28,6 +29,7 @@ export function toOrganisation(o: ApiOrganisation): Organisation {
     subscriptions: o.subscriptions.total,
     activeSubscriptions: o.subscriptions.active,
     products: o.products,
+    createdFrom: o.createdFrom,
     trnVerified: o.trnVerified,
     status: o.status,
     created: dateText(o.createdAt),

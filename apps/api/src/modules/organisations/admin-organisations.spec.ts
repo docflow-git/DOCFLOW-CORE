@@ -14,6 +14,11 @@ describe("admin organisations", () => {
     assert.equal(params[1], "%50\\%\\_off%");
     assert.equal(buildWhere({}).sql, "");
   });
+  it("filters a product by where the organisation was created or what it subscribes to, with one bound value", () => {
+    const { sql, params } = buildWhere({ productCode: "workspace" });
+    assert.match(sql, /o\.created_from_product = \$1 OR EXISTS/);
+    assert.deepEqual(params, ["workspace"]);
+  });
   it("maps a row and pages", async () => {
     const repo = { findPage: async () => ({ rows: [row], total: 41 }), findById: async (id: string) => (id === "o1" ? row : null) } as unknown as OrganisationsRepository;
     const svc = new AdminOrganisationsService(repo);

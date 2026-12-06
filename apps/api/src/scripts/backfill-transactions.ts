@@ -14,7 +14,6 @@ import { TransactionsRepository } from "../modules/transactions/transactions.rep
  * that still have none it makes a read-only lookup in Stripe (nothing in Stripe is changed).
  * Run:  pnpm --filter @docflow/api backfill:transactions
  */
-config({ path: ".env.local" });
 config({ path: ".env" });
 
 (async () => {

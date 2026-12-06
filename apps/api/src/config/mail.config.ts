@@ -1,6 +1,6 @@
 import { registerAs } from "@nestjs/config";
 
-/** Email is sent through Azure Communication Services Email (the only driver). Real values go in .env.local, never in git. */
+/** Email is sent through Azure Communication Services Email (the only driver). Real values go in .env, never in git. */
 export default registerAs("mail", () => ({
   azure: {
     connectionString: process.env.AZURE_EMAIL_CONNECTION_STRING ?? "",

@@ -11,9 +11,9 @@ export function OrganisationsPage() {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<Organisation | null>(null);
   const [product, setProduct] = useState('');
-  const productOptions = [...new Map(orgs.items.flatMap((o) => o.products).map((p) => [p.code, p.name])).entries()];
+  const productOptions = [...new Map(orgs.items.flatMap((o) => [o.createdFrom, ...o.products]).map((p) => [p.code, p.name])).entries()];
   const rows = orgs.items.filter(
-    (o) => `${o.name} ${o.code} ${o.owner} ${o.ownerEmail} ${o.id} ${o.ownerId}`.toLowerCase().includes(q.toLowerCase()) && (!product || o.products.some((p) => p.code === product)),
+    (o) => `${o.name} ${o.code} ${o.owner} ${o.ownerEmail} ${o.id} ${o.ownerId}`.toLowerCase().includes(q.toLowerCase()) && (!product || o.createdFrom.code === product || o.products.some((p) => p.code === product)),
   );
 
   return (
@@ -39,7 +39,7 @@ export function OrganisationsPage() {
               <SheetTitle className="text-lg font-semibold">{selected.name}</SheetTitle>
               <SheetDescription className="font-mono text-xs text-muted-foreground">{selected.code}</SheetDescription>
               <dl className="grid grid-cols-2 gap-4 text-sm">
-                {[['Owner', selected.owner], ['Owner email', selected.ownerEmail], ['Organisation ID', selected.id], ['User ID', selected.ownerId], ['Created', selected.created], ['Products', selected.products.map((p) => p.name).join(', ') || '—'], ['Subscriptions', `${selected.activeSubscriptions} active`]].map(([k, v]) => (
+                {[['Owner', selected.owner], ['Owner email', selected.ownerEmail], ['Organisation ID', selected.id], ['User ID', selected.ownerId], ['Created', selected.created], ['Created from', selected.createdFrom.name], ['Subscribed products', selected.products.map((p) => p.name).join(', ') || '—'], ['Subscriptions', `${selected.activeSubscriptions} active`]].map(([k, v]) => (
                   <div key={String(k)}><dt className="text-xs uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-0.5 break-all font-medium">{v}</dd></div>
                 ))}
                 <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">TRN</dt><dd className="mt-1"><Badge variant={selected.trnVerified ? 'success' : 'warning'}>{selected.trnVerified ? 'Verified' : 'Pending'}</Badge></dd></div>

@@ -59,7 +59,6 @@ function SidebarBody({ onSearch, onLogout, onNavigate }: { onSearch: () => void;
         <span className="h-10 w-10 shrink-0 rounded-full bg-brand-gradient shadow-sm" aria-hidden />
         <div className="leading-tight">
           <p className="text-[22px] font-semibold text-ink">DocFlow <span className="text-brand">Core</span></p>
-          <p className="text-[9px] font-normal text-sidebar-muted">Cloud Consulting · powered by <b className="font-semibold">cranera</b></p>
         </div>
       </div>
 

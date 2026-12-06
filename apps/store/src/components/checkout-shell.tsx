@@ -3,6 +3,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import kybLogo from "@/assets/kyb.png";
+import workspaceLogo from "@/assets/workspace.png";
 import { CheckoutSteps } from "./checkout-steps";
 import { StoreFooter } from "./store-footer";
 import { StoreNavbar } from "./store-navbar";
@@ -11,6 +12,8 @@ function renderLogo(service: string): ReactNode {
   switch (service) {
     case "kyb":
       return <Image src={kybLogo} alt="DocFlow KYB" className="h-8 w-auto" priority />;
+    case "workspace":
+      return <Image src={workspaceLogo} alt="DocFlow Workspace" className="h-8 w-auto" priority />;
     default:
       return <span className="text-lg font-semibold uppercase">{service}</span>;
   }

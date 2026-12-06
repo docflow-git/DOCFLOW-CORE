@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, Card, CardContent, cn } from "@docflow/ui";
 import { useInitialize } from "keycloakify/login/Template.useInitialize";
 import { kcSanitize } from "keycloakify/lib/kcSanitize";
@@ -50,6 +50,8 @@ export default function Template(props: Props) {
 
   if (!isReadyToRender) return null;
 
+  // Staff (docflow-admin realm) get their own brand text; the layout is the same as the customer login.
+  const isAdmin = realm.name === "docflow-admin";
   const privacyUrl = kcContext.properties.DOCFLOW_PRIVACY_URL;
   const termsUrl = kcContext.properties.DOCFLOW_TERMS_URL;
   const showMessage = displayMessage && message !== undefined && (message.type !== "warning" || !isAppInitiatedAction);
@@ -67,27 +69,40 @@ export default function Template(props: Props) {
               "radial-gradient(60% 45% at 90% 8%, rgba(196,174,245,0.55), transparent 62%), radial-gradient(55% 45% at 105% 55%, rgba(135,101,215,0.7), transparent 66%), radial-gradient(45% 40% at 0% 100%, rgba(115,80,255,0.4), transparent 72%)"
           }}
         />
-        <div className="relative">
+        <div className="relative flex items-center gap-3">
           <DocFlowLogo tone="light" />
+          {isAdmin ? (
+            <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-medium uppercase tracking-wider text-white">
+              {msgStr("adminBadge")}
+            </span>
+          ) : null}
         </div>
         <div className="relative max-w-md space-y-5">
-          <p className="text-[40px] font-medium leading-[1.15] tracking-tight text-white">{msgStr("brandHeadline")}</p>
-          <p className="text-lg text-brand-muted">{msgStr("brandSubline")}</p>
+          <p className="text-[40px] font-medium leading-[1.15] tracking-tight text-white">{msgStr(isAdmin ? "adminBrandHeadline" : "brandHeadline")}</p>
+          <p className="text-lg text-brand-muted">{msgStr(isAdmin ? "adminBrandSubline" : "brandSubline")}</p>
         </div>
-        <ul className="relative flex flex-wrap gap-2" aria-label={msgStr("brandProducts")}>
-          {msgStr("brandProducts")
-            .split(" · ")
-            .map(name => (
-              <li key={name} className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-sm">
-                {name}
-              </li>
-            ))}
-        </ul>
+        {isAdmin ? (
+          <p className="relative flex items-center gap-2 text-sm text-brand-muted">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            {msgStr("adminBrandNote")}
+          </p>
+        ) : (
+          <ul className="relative flex flex-wrap gap-2" aria-label={msgStr("brandProducts")}>
+            {msgStr("brandProducts")
+              .split(" · ")
+              .map(name => (
+                <li key={name} className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-sm">
+                  {name}
+                </li>
+              ))}
+          </ul>
+        )}
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col items-center px-4 py-6 sm:px-6 lg:h-dvh lg:min-h-0 lg:py-4">
-        <header className="mb-6 lg:hidden">
+        <header className="mb-6 flex items-center gap-3 lg:hidden">
           <DocFlowLogo />
+          {isAdmin ? <span className="rounded-full bg-accent px-3 py-1 text-xs font-medium uppercase tracking-wider text-accent-foreground">{msgStr("adminBadge")}</span> : null}
         </header>
 
         <main className="flex min-h-0 w-full flex-1 items-center justify-center">

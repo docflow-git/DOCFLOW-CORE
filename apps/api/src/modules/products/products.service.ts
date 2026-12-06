@@ -34,6 +34,25 @@ export class ProductsService {
     }));
   }
 
+  /**
+   * Store page lookup: is there a free trial on this product?
+   * A plan's own trial_days wins; a plan with NULL uses the product's default. The trial offered is the longest one
+   * among the plans a visitor can actually buy (active + public). Retired and unknown products are "not found".
+   */
+  async getStoreProduct(code: string) {
+    if (!/^[a-z][a-z0-9_]{1,30}$/.test(code)) throw new NotFoundException("Product not found");
+    const p = await this.repo.findOne({ where: { code, status: In(["active", "coming_soon"]) } });
+    if (!p) throw new NotFoundException("Product not found");
+
+    const [row]: { days: number | null }[] = await this.ds.query(
+      `SELECT max(COALESCE(trial_days, $2))::int AS days FROM plans WHERE product_code = $1 AND status = 'active' AND is_public`,
+      [code, p.defaultTrialDays],
+    );
+    // No buyable plan yet: fall back to the product's default so a coming-soon product still answers.
+    const days = row?.days ?? p.defaultTrialDays;
+    return { code: p.code, name: p.name, tagline: p.tagline, freeTrial: { available: days > 0, days } };
+  }
+
   async get(code: string) {
     const p = await this.repo.findOne({ where: { code } });
     if (!p) throw new NotFoundException("Product not found");
