@@ -1,0 +1,118 @@
+{
+  "realm": "docflow-admin",
+  "displayName": "DocFlow Admin",
+  "loginTheme": "docflow",
+  "enabled": true,
+  "sslRequired": "$(env:KC_SSL_REQUIRED:-external)",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 3,
+  "passwordPolicy": "length(14) and upperCase(1) and digits(1) and specialChars(1) and notUsername",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 28800,
+  "otpPolicyType": "totp",
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 10
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "platform_admin",
+        "description": "Full access to Core Admin"
+      },
+      {
+        "name": "support",
+        "description": "Read-only: organisations, subscriptions, product summaries"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "core-admin",
+      "name": "DocFlow Core Admin",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:CORE_ADMIN_URL:-http://localhost:5180)/*"
+      ],
+      "webOrigins": [
+        "$(env:CORE_ADMIN_URL:-http://localhost:5180)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:CORE_ADMIN_URL:-http://localhost:5180)/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "core-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "core-admin-api",
+      "name": "DocFlow Core API (staff management)",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "clientAuthenticatorType": "client-secret",
+      "secret": "$(env:CORE_ADMIN_API_SECRET)",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "internationalizationEnabled": false,
+  "supportedLocales": [
+    "en"
+  ],
+  "defaultLocale": "en",
+  "smtpServer": {
+    "host": "$(env:SMTP_HOST:-mailpit)",
+    "port": "$(env:SMTP_PORT:-1025)",
+    "from": "$(env:SMTP_FROM:-no-reply@docflow.test)",
+    "auth": "$(env:SMTP_AUTH:-false)",
+    "starttls": "$(env:SMTP_STARTTLS:-false)",
+    "user": "$(env:SMTP_USER:-)",
+    "password": "$(env:SMTP_PASSWORD:-)"
+  },
+  "users": [
+    {
+      "username": "service-account-core-admin-api",
+      "enabled": true,
+      "serviceAccountClientId": "core-admin-api",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users",
+          "view-realm"
+        ]
+      }
+    }
+  ]
+}

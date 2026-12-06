@@ -1,0 +1,35 @@
+{
+  "realm": "docflow",
+  "users": [
+    {
+      "username": "owner@acme.test",
+      "email": "owner@acme.test",
+      "firstName": "Ahmed",
+      "lastName": "Owner",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Owner12345",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "member@acme.test",
+      "email": "member@acme.test",
+      "firstName": "Omar",
+      "lastName": "Member",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Member12345",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

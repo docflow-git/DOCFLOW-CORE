@@ -5,19 +5,48 @@
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "typeorm": "typeorm-ts-node-commonjs -d src/database/data-source.ts",
+    "migration:generate": "pnpm run typeorm migration:generate",
+    "migration:create": "typeorm-ts-node-commonjs migration:create",
+    "migration:run": "pnpm run typeorm migration:run",
+    "migration:revert": "pnpm run typeorm migration:revert",
+    "migration:show": "pnpm run typeorm migration:show",
+    "backfill:transactions": "ts-node src/scripts/backfill-transactions.ts",
+    "test": "node --require ts-node/register --test \"src/**/*.spec.ts\""
   },
   "dependencies": {
-    "@docflow/shared": "*",
+    "@azure/communication-email": "^1.1.0",
+    "@azure/storage-blob": "^12.34.0",
+    "@docflow/shared": "workspace:*",
+    "@nest-lab/throttler-storage-redis": "^1.2.0",
     "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/throttler": "^6.8.0",
+    "@nestjs/typeorm": "^11.0.0",
+    "bullmq": "^6.7.10",
+    "dotenv": "^16.4.5",
+    "helmet": "^8.3.0",
+    "ioredis": "^5.11.1",
+    "jose": "^5.9.6",
+    "pg": "^8.13.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sharp": "^0.35.6",
+    "stripe": "~18.5.0",
+    "typeorm": "^0.3.20",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.2.12",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "ts-node": "^10.9.2",
     "typescript": "^5.6.0"
   }
 }

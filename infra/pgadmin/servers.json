@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "DocFlow Core API",
+      "Group": "Servers",
+      "Host": "api-db",
+      "Port": 5432,
+      "MaintenanceDB": "docflow",
+      "Username": "docflow_owner",
+      "SSLMode": "prefer"
+    }
+  }
+}

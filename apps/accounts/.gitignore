@@ -1,0 +1,4 @@
+dist
+dist_keycloak/*
+!dist_keycloak/.gitkeep
+*.tsbuildinfo

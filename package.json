@@ -1,13 +1,17 @@
 {
   "name": "docflow",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
-    "dev:api": "npm run dev -w @docflow/api",
-    "dev:admin": "npm run dev -w @docflow/admin",
-    "dev:web": "npm run dev -w @docflow/web",
-    "build": "npm run build -w @docflow/shared && npm run build --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
-  }
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "keycloak:up": "docker compose -f infra/docker-compose.yml up -d",
+    "keycloak:down": "docker compose -f infra/docker-compose.yml down",
+    "dev:api": "pnpm --filter @docflow/api dev",
+    "dev:admin": "pnpm --filter @docflow/admin dev",
+    "build": "pnpm --filter @docflow/shared build && pnpm --filter @docflow/auth build && pnpm -r --if-present run build",
+    "lint": "pnpm -r --if-present run lint",
+    "dev:store": "pnpm --filter @docflow/store dev",
+    "dev:accounts": "pnpm --filter @docflow/accounts dev",
+    "dev:website": "pnpm --filter @docflow/website dev"
+  },
+  "packageManager": "pnpm@12.23.0"
 }

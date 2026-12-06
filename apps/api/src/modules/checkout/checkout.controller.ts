@@ -1,0 +1,22 @@
+import { Body, Controller, Headers, HttpCode, Post } from "@nestjs/common";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import type { AuthUser } from "../auth/auth.types";
+import { CreateCheckoutSessionDto } from "./checkout.dto";
+import { CheckoutService } from "./checkout.service";
+
+/** /v1/checkout — any signed-in customer. */
+@Controller({ path: "checkout", version: "1" })
+export class CheckoutController {
+  constructor(private readonly checkout: CheckoutService) {}
+
+  /**
+   * POST /v1/checkout/sessions { planId, customerId } + header Idempotency-Key
+   * -> { subscriptionId, clientSecret, intent } for the Stripe Payment Element.
+   * `customerId` is the caller's own user id. The subscription is saved under the caller's organisation.
+   */
+  @Post("sessions")
+  @HttpCode(200)
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCheckoutSessionDto, @Headers("idempotency-key") key?: string) {
+    return this.checkout.createSession(user, dto, key);
+  }
+}
