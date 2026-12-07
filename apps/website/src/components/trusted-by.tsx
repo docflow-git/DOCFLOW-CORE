@@ -107,7 +107,7 @@ export function TrustedBy() {
               <dt className="bg-gradient-to-b from-[#a78bfa] to-[#7c5fe0] bg-clip-text text-5xl font-bold tracking-tight text-transparent sm:text-6xl">
                 {v}
               </dt>
-              <dd className="mt-3 text-[15px] font-medium text-[#5b5575]">{l}</dd>
+              <dd className="m-0 mt-3 text-[15px] font-medium text-[#5b5575]">{l}</dd>
             </div>
           ))}
         </dl>

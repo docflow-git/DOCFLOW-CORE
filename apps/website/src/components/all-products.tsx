@@ -32,7 +32,7 @@ function ProductCard({ product }: { product: PublicProduct }) {
       <div className="mt-auto pt-6 text-sm font-medium uppercase tracking-wide">
         {live ? (
           <span className="inline-flex items-center gap-1 text-primary">
-            Try now
+            Explore Product
             <ChevronRight className="size-4 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" aria-hidden="true" />
           </span>
         ) : (
