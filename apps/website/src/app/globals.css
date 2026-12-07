@@ -8,3 +8,21 @@
 body {
   margin: 0;
 }
+
+/* Trusted-by section: faint dot grid behind the content, and a soft fade-up for items. */
+.dot-grid {
+  background-image: radial-gradient(#e6e1f7 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent);
+}
+@keyframes df-reveal {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.reveal {
+  animation: df-reveal 0.6s ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; }
+}
