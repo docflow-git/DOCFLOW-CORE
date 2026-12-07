@@ -57,6 +57,37 @@ These affect paying customers or the other products.
 - [ ] **Admin dashboard numbers:** revenue per month, new customers, churn.
 - [ ] **DocFlow One (bundle).** Not now. Organisations are per product on purpose.
 
+## More ideas (depend on how DocFlow sells)
+
+Not confirmed gaps in the code. Decide which ones the business needs.
+
+**Selling**
+- [ ] **Partners and resellers.** The database already has `signup_source` (self, partner, staff, import) and `partner_org_id`, but nothing uses them yet: no partner signup, commission or partner view.
+- [ ] **Refunds and credit notes from admin.** Admin transactions are read-only today.
+- [ ] **Usage-based billing** (for example per screening check or per document), if any product charges by use.
+- [ ] **More currencies and payment methods**, such as bank transfer or invoice for large customers.
+- [ ] **Free-trial rules per product** (trial without a card, trial extension by support).
+- [ ] **Pricing page on the website** that reads the real plans.
+
+**Customers**
+- [ ] **Sign in with a company account (SSO)** for large customers, plus 2-factor login for everyone.
+- [ ] **API keys and webhooks for customers**, if customers connect their own systems.
+- [ ] **Notification centre** in the apps (billing, invitations, product news).
+- [ ] **Data export and account deletion** for customers (UAE data protection law).
+- [ ] **Help and support:** contact form, tickets, or a link to a help desk.
+
+**Staff**
+- [ ] **Finer staff roles.** There are only `platform_admin` and `support`. A finance role (refunds, invoices) and a read-only role are common.
+- [ ] **"View as customer"** for support, with every use written to the audit log.
+- [ ] **Internal notes** on organisations and users.
+- [ ] **Saved filters and CSV export** in admin lists.
+
+**Product platform**
+- [ ] **Feature flags** to switch features on for chosen organisations.
+- [ ] **A guide for new products:** how to register a product, create its Keycloak clients, set `api_client_id`, call Core, and receive events.
+- [ ] **Status page** and a public changelog.
+- [ ] **Analytics:** sign-up to paid conversion, which products customers add next.
+
 ## Cleanup and open decisions
 
 - [ ] The limit of 5 organisations per user counts all products together. Should it be per product?
