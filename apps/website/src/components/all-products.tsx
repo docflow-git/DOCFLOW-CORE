@@ -1,9 +1,40 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { Button, cn } from "@docflow/ui";
 import { fetchProducts, type PublicProduct } from "@/lib/products";
+import { useAuth } from "./auth-provider";
+
+/** The customer dashboard (Core Store). */
+const DASHBOARD_URL = process.env.NEXT_PUBLIC_STORE_URL ?? "http://localhost:3003";
+
+const pill =
+  "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-info-border bg-background px-4 py-1.5 text-sm font-medium text-info";
+
+/**
+ * The pill above the hero title. Signed in: a shortcut to the dashboard. Signed out: sign in / create account,
+ * which is what "one account" in the title invites. Until Keycloak has answered, a plain label of the same size,
+ * so the hero does not jump or show the wrong action.
+ */
+function HeroAction() {
+  const { ready, signedIn, signIn } = useAuth();
+  const action = cn(pill, "group shadow-sm transition hover:border-primary hover:bg-[#f4efff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2");
+  const arrow = <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />;
+
+  if (!ready) return <span className={pill}>The DocFlow platform</span>;
+  if (signedIn)
+    return (
+      <a href={DASHBOARD_URL} className={action}>
+        Go to dashboard {arrow}
+      </a>
+    );
+  return (
+    <button type="button" onClick={signIn} className={action}>
+      Sign in or create an account {arrow}
+    </button>
+  );
+}
 
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; products: PublicProduct[] };
 
@@ -99,7 +130,7 @@ export function AllProducts() {
       <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-[#f4efff] via-[#faf8ff] to-background px-4 pb-14 pt-16 text-center sm:px-6 sm:pt-20">
         <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 size-[520px] -translate-x-1/2 rounded-full bg-[#8765d7]/15 blur-3xl" />
         <div className="relative mx-auto max-w-2xl">
-          <span className="inline-flex rounded-full border border-info-border bg-background px-3 py-1 text-xs font-medium text-info">The DocFlow platform</span>
+          <HeroAction />
           <h1 className="mt-5 text-4xl font-medium tracking-tight text-foreground sm:text-5xl">Every product, one account</h1>
           <p className="mt-4 text-lg text-muted-foreground">Pick the tools your business needs. Sign in once and switch between them anytime.</p>
         </div>
