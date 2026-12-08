@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { BillingDetails } from "@/components/billing-details";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Billing Details | DocFlow Store" };
-
+/** Old address, kept so existing links still work. */
 export default function BillingDetailsPage() {
-  return <BillingDetails />;
+  redirect("/subscriptions");
 }

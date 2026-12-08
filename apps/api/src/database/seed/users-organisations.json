@@ -1,0 +1,14 @@
+{
+  "users": [
+    { "email": "dev@docflow.ae", "firstName": "jehad", "lastName": "hlewi", "emailVerified": true, "locale": "en", "timezone": "Asia/Dubai" },
+    { "email": "jehaddocflow@gmail.com", "firstName": "jehad", "lastName": "hlewi", "emailVerified": true, "locale": "en", "timezone": "Asia/Dubai" },
+    { "email": "omar2@test.com", "firstName": "Omar", "lastName": "Ali", "emailVerified": false, "locale": "en", "timezone": "Asia/Dubai" },
+    { "email": "test-1166216644@test.com", "firstName": "Test", "lastName": "User", "emailVerified": false, "locale": "en", "timezone": "Asia/Dubai" },
+    { "email": "test-436926800@test.com", "firstName": "Test", "lastName": "User", "emailVerified": false, "locale": "en", "timezone": "Asia/Dubai" }
+  ],
+  "organisations": [
+    { "name": "DocFlow Dev Org", "ownerEmail": "dev@docflow.ae", "billingEmail": "dev@docflow.ae", "product": "kyb", "signupSource": "staff", "country": "AE" },
+    { "name": "TEST", "ownerEmail": "dev@docflow.ae", "billingEmail": "dev@docflow.ae", "product": "kyb", "signupSource": "self", "country": "AE" },
+    { "name": "CLOUD CONSULTING L.L.C", "ownerEmail": "dev@docflow.ae", "billingEmail": "dev@docflow.ae", "product": "workspace", "signupSource": "self", "country": "AE" }
+  ]
+}

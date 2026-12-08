@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { StorePageShell } from "./store-page-shell";
+import { DashboardShell } from "./dashboard-shell";
 
 /* UI only: sample rows until Core has a customer endpoint for transactions. */
 const SAMPLE_TRANSACTIONS = [
@@ -47,8 +47,8 @@ export function TransactionHistory() {
   );
 
   return (
-    <StorePageShell crumb="Transaction History">
-      <section className="rounded-3xl border border-border bg-white shadow-card">
+    <DashboardShell>
+      <section className="rounded-2xl border border-border bg-white">
         <h1 className="border-b border-border px-6 py-5 text-xl font-medium sm:px-8">Transaction History</h1>
 
         <div className="p-6 sm:p-8">
@@ -112,6 +112,6 @@ export function TransactionHistory() {
         </div>
       </section>
       <p className="mt-3 text-sm text-muted-foreground">* Tax Included</p>
-    </StorePageShell>
+    </DashboardShell>
   );
 }

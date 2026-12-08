@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import { AlarmClock, ChevronDown, ChevronRight, FileText, Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { cn } from "@docflow/ui";
-import { StorePageShell } from "./store-page-shell";
+import { DashboardPage } from "./dashboard-page";
+import { SubscriptionsList } from "./dashboard-lists";
+import { BILLING_SECTIONS, type BillingSectionId } from "@/lib/billing-sections";
 
 /* UI only: the card and the renewal below are sample data until Core has endpoints for them. */
 const SAMPLE_CARD = { brand: "Visa", last4: "4242", expires: "4/42" };
@@ -59,7 +61,6 @@ const SAMPLE_ADDRESS = {
   trn: "100000000000003",
 };
 
-const TABS = ["Payment Method", "Billing Address & Other Info", "Manage Invoices", "Notification Recipients", "Credits Info", "DocFlow Subscription Balance"] as const;
 const PROFILE_TABS = ["Online Profiles", "Offline Profiles"] as const;
 
 function CardBrand({ brand }: { brand: string }) {
@@ -468,48 +469,44 @@ function PaymentMethods() {
   );
 }
 
-/** Billing Details: Payment Method tab (sample data), the other tabs are placeholders for now. */
-export function BillingDetails() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Payment Method");
-
+/* UI only: sample balance until Core keeps a prepaid balance per customer. */
+function SubscriptionBalance() {
   return (
-    <StorePageShell crumb="Billing Details">
-          <section className="rounded-3xl border border-border bg-white shadow-card">
-            <div role="tablist" aria-label="Billing sections" className="flex overflow-x-auto overflow-y-hidden border-b border-border px-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-              {TABS.map((t) => (
-                <button
-                  key={t}
-                  role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className={cn(
-                    "shrink-0 border-b-2 px-4 py-4 text-[15px] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-ring",
-                    tab === t ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+    <section aria-label="Subscription balance" className="overflow-hidden rounded-2xl border border-border">
+      <div className="px-6 py-8 text-center">
+        <h3 className="text-[15px] font-semibold text-muted-foreground">DocFlow Subscription Balance</h3>
+        <p className="mt-2 text-3xl font-medium tracking-tight">AED 0</p>
+        <p className="mt-2 text-sm text-muted-foreground">Balance is used first when a subscription renews.</p>
+      </div>
+    </section>
+  );
+}
 
-            <div role="tabpanel" className="p-6 sm:p-8">
-              {tab === "Payment Method" ? (
-                <PaymentMethods />
-              ) : tab === "Billing Address & Other Info" ? (
-                <BillingAddress />
-              ) : tab === "Manage Invoices" ? (
-                <ManageInvoices />
-              ) : tab === "Notification Recipients" ? (
-                <NotificationRecipients />
-              ) : tab === "Credits Info" ? (
-                <CreditsInfo />
-              ) : (
-                <p className="rounded-2xl border border-dashed border-border bg-muted px-6 py-16 text-center text-sm text-muted-foreground">
-                  {tab} is not available yet.
-                </p>
-              )}
-            </div>
-          </section>
-    </StorePageShell>
+/** One billing page inside the dashboard layout (sample data). */
+export function BillingSection({ section }: { section: BillingSectionId }) {
+  return (
+    <DashboardPage title={BILLING_SECTIONS[section]}>
+      {section === "subscriptions" ? (
+        <>
+          <SubscriptionsList />
+          <h2 className="mb-4 mt-10 text-lg font-medium">Payment Method</h2>
+          <PaymentMethods />
+        </>
+      ) : section === "invoices" ? (
+        <ManageInvoices />
+      ) : section === "rewards" ? (
+        <>
+          <CreditsInfo />
+          <div className="mt-6"><SubscriptionBalance /></div>
+        </>
+      ) : section === "notifications" ? (
+        <NotificationRecipients />
+      ) : (
+        <>
+          <h2 className="mb-4 text-lg font-medium">Billing Address & Other Info</h2>
+          <BillingAddress />
+        </>
+      )}
+    </DashboardPage>
   );
 }

@@ -13,6 +13,7 @@
     "migration:revert": "pnpm run typeorm migration:revert",
     "migration:show": "pnpm run typeorm migration:show",
     "backfill:transactions": "ts-node src/scripts/backfill-transactions.ts",
+    "seed:users-orgs": "ts-node src/database/seed/seed-users-organisations.ts",
     "test": "node --require ts-node/register --test \"src/**/*.spec.ts\""
   },
   "dependencies": {

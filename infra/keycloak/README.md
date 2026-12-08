@@ -92,6 +92,10 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 - `/admin` accepts only `docflow-admin` realm tokens (`platform_admin` or `support`).
 - `/webhooks/stripe` is verified by the Stripe signature, not Keycloak.
 
+## Staging
+
+Step-by-step deploy with the DocFlow login and account UI: [STAGING.md](./STAGING.md).
+
 ## Production
 
 - `KC_SSL_REQUIRED=external`, https URLs only.
