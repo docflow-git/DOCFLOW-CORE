@@ -16,7 +16,7 @@ const triggerClass =
 type MenuItem = { label: string; href?: string; external?: boolean };
 type MenuEntry = MenuItem | "separator";
 const STORE_DETAILS: MenuEntry[] = [
-  { label: "Payment Method", href: "/billing-details" },
+  { label: "Payment Method", href: "/subscriptions" },
   { label: "Billing Details" },
   { label: "Notification Recipients" },
   { label: "Tag Your Partner" },
