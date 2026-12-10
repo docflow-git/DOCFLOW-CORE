@@ -15,7 +15,7 @@ export function Navbar() {
   return (
     <header className="border-b border-border bg-background">
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
-        <Link href="/" aria-label="DocFlow home" className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <Link href="/all-products" aria-label="DocFlow home" className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <Image src={myDocFlowLogo} alt="DocFlow" className="h-9 w-auto" priority />
         </Link>
 

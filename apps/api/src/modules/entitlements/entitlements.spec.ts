@@ -5,22 +5,30 @@ import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { AuthUser } from "../auth/auth.types";
 import { EntitlementsController } from "./entitlements.controller";
 import { EntitlementsQueryDto } from "./entitlements.dto";
-import type { EntitlementRow, EntitlementsRepository } from "./entitlements.repository";
+import type { OrganisationAccessRepository, OrganisationAccessRow } from "../access/organisation-access.repository";
 import { EntitlementsService } from "./entitlements.service";
 
 const ORG = "0b9c6c1e-0000-4000-8000-000000000001";
 const FEATURES = { kys_suppliers: true, max_suppliers: 50 };
-const sub = (over: Partial<EntitlementRow> = {}): EntitlementRow => ({
-  status: "active", quantity: 3, features: FEATURES, trialEnd: null, currentPeriodEnd: new Date("2027-01-01"), cancelAtPeriodEnd: false,
+type SubPart = Pick<OrganisationAccessRow, "status" | "features" | "trialEnd" | "currentPeriodEnd" | "planCode" | "planName">;
+const sub = (over: Partial<SubPart> = {}): SubPart => ({
+  status: "active", features: FEATURES, trialEnd: null, currentPeriodEnd: new Date("2027-01-01"),
   planCode: "kyb_starter_monthly", planName: "Starter", ...over,
 });
 
-function service(opts: { org?: string | null; product?: boolean; sub?: EntitlementRow | null }) {
-  const repo = {
-    organisationStatus: async () => (opts.org === undefined ? "active" : opts.org),
-    productExists: async () => opts.product ?? true,
-    currentSubscription: async () => (opts.sub === undefined ? null : opts.sub),
-  } as unknown as EntitlementsRepository;
+/** The shared access query, faked: one row with the organisation, the product check and the subscription that counts. */
+function row(opts: { org?: string | null; product?: boolean; sub?: SubPart | null }): OrganisationAccessRow | null {
+  if (opts.org === null) return null;
+  const s = opts.sub ?? null;
+  return {
+    orgId: ORG, orgStatus: (opts.org ?? "active") as OrganisationAccessRow["orgStatus"], ownerUserId: "u1", productExists: opts.product ?? true,
+    subscriptionId: s ? "s1" : null, status: s?.status ?? null, trialEnd: s?.trialEnd ?? null, currentPeriodEnd: s?.currentPeriodEnd ?? null,
+    features: s?.features ?? null, planId: s ? "p1" : null, planCode: s?.planCode ?? null, planName: s?.planName ?? null, maxUsers: 5,
+  };
+}
+
+function service(opts: { org?: string | null; product?: boolean; sub?: SubPart | null }) {
+  const repo = { find: async () => row(opts) } as unknown as OrganisationAccessRepository;
   return new EntitlementsService(repo);
 }
 
@@ -56,11 +64,7 @@ describe("EntitlementsService", () => {
 
   it("looks up exactly the organisation and product asked for (subscriptions are never shared between organisations)", async () => {
     const seen: string[][] = [];
-    const repo = {
-      organisationStatus: async () => "active",
-      productExists: async () => true,
-      currentSubscription: async (o: string, p: string) => (seen.push([o, p]), null),
-    } as unknown as EntitlementsRepository;
+    const repo = { find: async (o: string, p: string) => (seen.push([o, p]), row({})) } as unknown as OrganisationAccessRepository;
     await new EntitlementsService(repo).get(ORG, "kyb");
     assert.deepEqual(seen, [[ORG, "kyb"]]);
   });
@@ -73,8 +77,19 @@ describe("EntitlementsService", () => {
   });
 
   it("reports the end of access for a subscription that will not renew", async () => {
-    const e = await service({ sub: sub({ cancelAtPeriodEnd: true }) }).get(ORG, "kyb");
+    const e = await service({ sub: sub() }).get(ORG, "kyb");
     assert.deepEqual([e.status, e.currentPeriodEnd], ["active", new Date("2027-01-01")]);
+  });
+
+  it("gives no features once a Core trial is past its trial end (the row stays trialing)", async () => {
+    const e = await service({ sub: sub({ status: "trialing", trialEnd: new Date("2026-01-01") }) }).get(ORG, "kyb", new Date("2026-02-01"));
+    assert.deepEqual([e.status, e.features], ["trialing", {}]);
+  });
+
+  it('says "none" for an ended subscription (canceled, incomplete_expired)', async () => {
+    for (const status of ["canceled", "incomplete_expired"] as const) {
+      assert.equal((await service({ sub: sub({ status }) }).get(ORG, "kyb")).status, "none", status);
+    }
   });
 
   it("404s for an unknown organisation or product, so a typo is not mistaken for 'not subscribed'", async () => {

@@ -10,12 +10,17 @@ export class AppController {
   /**
    * GET /v1/me (customer tokens). The first call after login or sign-up creates the local profile row
    * (see UsersService.syncFromToken); later calls keep it up to date. `profile` is the stored row.
+   * `isOwner`: owns at least one organisation that is not closed (My Dashboard is for owners only; others go to All products).
+   * `defaultOrganisationId`: the organisation My Dashboard opens first (null when unset or closed).
    */
   @Get('me')
   async me(@CurrentUser() user: AuthUser) {
     const row = await this.users.syncFromToken(user);
+    const owner = row ? await this.users.ownerSummary(row.id) : { isOwner: false, defaultOrganisationId: null };
     return {
       ...user,
+      isOwner: owner.isOwner,
+      defaultOrganisationId: owner.defaultOrganisationId,
       profile: row && {
         id: row.id,
         email: row.email,

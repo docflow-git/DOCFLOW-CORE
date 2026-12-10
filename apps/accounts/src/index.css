@@ -7,3 +7,53 @@
 body {
   margin: 0;
 }
+
+/*
+ * Auth theme for the Keycloak login pages (Template adds .df-auth): white page, softly filled fields, rounded rectangles.
+ * It only re-points a few design tokens, so the shared components (Input, Button, Checkbox) restyle themselves; the store
+ * and website keep their own look.
+ */
+.df-auth {
+  --color-background: #f6f5fa; /* field fill */
+  --color-muted: #ffffff; /* page */
+  --color-card: #ffffff;
+  --color-border: #ebe7f3;
+  --color-input: #e2ddee;
+  --color-placeholder: #9893a8;
+  --color-accent: #f1ecff;
+
+  /* Fields and buttons: soft rectangles instead of pills. */
+  --radius-xl: 0.75rem;
+
+  color-scheme: light;
+  background: #ffffff;
+}
+
+/* Browser autofill would paint fields light yellow/white. */
+.df-auth input:-webkit-autofill,
+.df-auth input:-webkit-autofill:hover,
+.df-auth input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-foreground);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-background) inset;
+  caret-color: var(--color-foreground);
+  transition: background-color 9999s ease-out 0s;
+}
+
+@keyframes df-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.df-fade-up {
+  animation: df-fade-up 0.5s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-fade-up {
+    animation: none;
+  }
+}

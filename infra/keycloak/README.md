@@ -20,6 +20,9 @@ Keycloak = login only. Company roles (owner/admin/member) live in the Core datab
 - `realms/` – the template, applied in **every** environment.
 - `dev-seed/` – dev users only, applied **only** locally (the compose file mounts it; staging/production never point at it).
 - `env/` – `local.env` (dev values, committed), `staging.env.example`, `production.env.example`. Real `*.env` files are git-ignored.
+- `extensions/email-otp/` – our Keycloak extension (Java 21, Maven): the email code, the invite email lock, the cleanup task, the `docflow-email` email theme.
+- `providers/` – built jars mounted into Keycloak (`pnpm build:keycloak`; git-ignored).
+- `scripts/` – `build-providers.mjs` (`pnpm build:keycloak`) and `e2e-email-otp.mjs` (`pnpm test:keycloak-e2e`).
 
 ## Run (local)
 
@@ -31,7 +34,44 @@ docker compose -f infra/docker-compose.yml up -d
 - Mailpit: http://localhost:8026
 - Realms: http://localhost:8080/realms/docflow and /realms/docflow-admin
 
-After editing a realm file, re-apply with `docker compose -f infra/docker-compose.yml run --rm keycloak-config`.
+Before the first start, and after changing the login theme or the extension: stop Keycloak, `pnpm build:keycloak`, start it again.
+After editing a realm file, re-apply with `pnpm keycloak:config` (`docker compose -f infra/docker-compose.yml run --rm keycloak-config`).
+
+## Sign-up and the email code (docflow realm)
+
+Checked against Keycloak 26.8.1.
+
+| Setting (realm-docflow.json) | Value | Why |
+|---|---|---|
+| `verifyEmail` | `false` | With it on, 26.8 ignores the password typed on the register form and asks for it after the email link (`RegistrationPassword`). |
+| required action `VERIFY_EMAIL` | disabled | The link-based check is replaced by the code. |
+| required action `VERIFY_EMAIL_OTP` | enabled | Our extension. Added to every user whose email is not verified, so no token is issued before the code. |
+| `registrationFlow` | `docflow registration` | Built-in steps + **terms enforced** + `docflow-invite-email` (locks the email to `login_hint`). |
+| `emailTheme` | `docflow-email` | The code email (other emails come from the parent `keycloak` theme). |
+| `userProfile` | `lastName` optional | One-word names. (`attributes.userProfileEnabled` must be set for keycloak-config-cli to import it.) |
+
+Code rules: 6 digits; only a salted SHA-256 hash is kept, in the login session; 10 minutes; 5 wrong tries then a new code is needed;
+a new code at most every 60 s; at most 20 wrong codes per user per 24 h (Keycloak's shared single-use store). "Use a different
+email" (not on invites) changes the address up to 3 times per login and sends a code to the new one.
+
+What 26.8.1 does natively (no extension needed): `prompt=create` opens Create account; `login_hint` prefills Sign in and is carried into
+Create account; logout with `id_token_hint` + an allowed `post_logout_redirect_uri` redirects without a confirmation page (it is still shown
+when the ID token belongs to another browser session); `email` / `email_verified` are in tokens through the default `email` scope.
+
+### Never-verified accounts
+
+A task in the extension runs daily (first run 10 min after start, `DOCFLOW_OTP_CLEANUP_INITIAL_DELAY_SECONDS`; interval
+`DOCFLOW_OTP_CLEANUP_INTERVAL_MINUTES`, default 1440), cluster-aware (one node per run), in realms where `VERIFY_EMAIL_OTP` is enabled. It
+deletes accounts still unverified **24 h** after creation, or **72 h** for accounts created by Core's deprecated CRM invite that have not
+set a password yet (`UPDATE_PASSWORD` pending, no password). Verified users and service accounts are never touched. Core rows are not
+removed (Core only creates a row once a user has a token, so normally there is none).
+
+### Product clients and invites
+
+Pattern for `kyb-web` (and the future workspace / e-invoicing clients): public client, PKCE S256, the `core-api` (+ product API)
+audience mappers, and both `redirectUris` and `post.logout.redirect.uris` allowing `<APP_URL>/invite/accept*` (the `<APP_URL>/*`
+entry already covers it; it is listed on its own so it is not lost if `/*` is narrowed). `<APP_URL>` comes from the environment, so
+the same file covers local, staging and production.
 
 Dev users (from `dev-seed/`, local only):
 

@@ -64,4 +64,19 @@ export class UsersService {
     }
     return { ...row, ...patch } as User;
   }
+
+  /**
+   * For GET /v1/me: whether the user owns at least one organisation that is not closed (My Dashboard is for owners only),
+   * and their default organisation, which reads as null once it is closed or no longer theirs. One query.
+   */
+  async ownerSummary(userId: string): Promise<{ isOwner: boolean; defaultOrganisationId: string | null }> {
+    const [row] = await this.repo.query(
+      `SELECT EXISTS (SELECT 1 FROM organisations o WHERE o.owner_user_id = u.id AND o.status <> 'closed') AS "isOwner",
+              (SELECT o.id FROM organisations o
+                WHERE o.id = u.default_organisation_id AND o.owner_user_id = u.id AND o.status <> 'closed') AS "defaultOrganisationId"
+         FROM users u WHERE u.id = $1`,
+      [userId],
+    );
+    return { isOwner: row?.isOwner === true, defaultOrganisationId: row?.defaultOrganisationId ?? null };
+  }
 }

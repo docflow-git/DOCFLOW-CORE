@@ -3,17 +3,20 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { config } from "dotenv";
 import { DataSource } from "typeorm";
+import { startProduct } from "../../modules/organisations/product-start";
 
 /**
- * Seeds customer users and their organisations (nothing else: no plans, subscriptions or Stripe data).
+ * Seeds customer users and their organisations, and starts each organisation's product (no plans or Stripe data).
  * Data: users-organisations.json next to this file (exported from a local database).
  *
  * For every user:
  *   1. Keycloak (customer realm): found by email, or created with SEED_USER_PASSWORD.
  *   2. Core `users` row: found by keycloak_sub, or inserted. Existing rows are never changed.
- * For every organisation:
- *   3. Skipped when the product does not exist yet (create it in Core Admin first).
- *   4. Found by owner + product + name, or inserted with its first owner-history row.
+ * For every organisation (organisations are shared across products: they belong to the owner, not to a product):
+ *   3. Found by owner + name, or inserted with its first owner-history row.
+ *   4. `product`, when given, is started with the same logic as POST /v1/organisations/:id/products/:product/start
+ *      (trial or pending subscription on the product's default plan; an existing one is kept). A product that does not
+ *      exist yet or has no active public plan is skipped with a warning: create it in Core Admin, then run again.
  *
  * Safe to run again: nothing is duplicated. Refuses NODE_ENV=production.
  * Run:  pnpm --filter @docflow/api seed:users-orgs          (uses apps/api/.env; real env vars win)
@@ -22,7 +25,7 @@ import { DataSource } from "typeorm";
 config({ path: ".env" });
 
 interface SeedUser { email: string; firstName: string; lastName: string; emailVerified?: boolean; locale?: "en" | "ar"; timezone?: string }
-interface SeedOrg { name: string; ownerEmail: string; billingEmail?: string; product: string; signupSource?: "self" | "staff" | "import"; country?: string }
+interface SeedOrg { name: string; ownerEmail: string; billingEmail?: string; product?: string; signupSource?: "self" | "staff" | "import"; country?: string }
 interface SeedFile { users: SeedUser[]; organisations: SeedOrg[] }
 
 const env = (name: string, fallback?: string): string => {
@@ -98,7 +101,7 @@ class Keycloak {
   console.log(`Seeding from ${file}`);
 
   const userIds = new Map<string, string>(); // email (lower case) -> users.id
-  const stats = { kcCreated: 0, kcFound: 0, usersInserted: 0, usersFound: 0, orgsInserted: 0, orgsFound: 0, orgsSkipped: 0 };
+  const stats = { kcCreated: 0, kcFound: 0, usersInserted: 0, usersFound: 0, orgsInserted: 0, orgsFound: 0, productsStarted: 0, productsKept: 0, productsSkipped: 0 };
 
   try {
     for (const u of seed.users) {
@@ -142,35 +145,47 @@ class Keycloak {
     for (const o of seed.organisations) {
       const ownerId = userIds.get(o.ownerEmail.toLowerCase());
       if (!ownerId) throw new Error(`Organisation "${o.name}": owner ${o.ownerEmail} is not in the users list`);
-      if (!products.has(o.product)) {
-        stats.orgsSkipped++;
-        console.warn(`  ! skipped "${o.name}": product "${o.product}" does not exist yet (create it in Core Admin, then run again)`);
-        continue;
-      }
 
-      const [found] = await ds.query(
-        `SELECT id FROM organisations
-          WHERE owner_user_id = $1 AND created_from_product = $2 AND lower(btrim(name)) = lower(btrim($3)) AND status <> 'closed'`,
-        [ownerId, o.product, o.name],
+      let [org] = await ds.query(
+        `SELECT id FROM organisations WHERE owner_user_id = $1 AND lower(btrim(name)) = lower(btrim($2)) AND status <> 'closed'`,
+        [ownerId, o.name],
       );
-      if (found) {
+      if (org) {
         stats.orgsFound++;
-        continue;
+      } else {
+        org = await ds.transaction(async (m) => {
+          const [row] = await m.query(
+            `INSERT INTO organisations (name, owner_user_id, billing_email, signup_source, country)
+             VALUES ($1,$2,$3,$4,$5) RETURNING id, public_code`,
+            [o.name, ownerId, (o.billingEmail ?? o.ownerEmail).toLowerCase(), o.signupSource ?? "self", o.country ?? "AE"],
+          );
+          await m.query(
+            `INSERT INTO organisation_owner_history (org_id, from_user_id, to_user_id, changed_by, reason) VALUES ($1,NULL,$2,$2,'created')`,
+            [row.id, ownerId],
+          );
+          console.log(`  + organisation "${o.name}" (${row.public_code})`);
+          return row;
+        });
+        stats.orgsInserted++;
       }
 
-      await ds.transaction(async (m) => {
-        const [org] = await m.query(
-          `INSERT INTO organisations (name, owner_user_id, billing_email, signup_source, created_from_product, country)
-           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, public_code`,
-          [o.name, ownerId, (o.billingEmail ?? o.ownerEmail).toLowerCase(), o.signupSource ?? "self", o.product, o.country ?? "AE"],
-        );
-        await m.query(
-          `INSERT INTO organisation_owner_history (org_id, from_user_id, to_user_id, changed_by, reason) VALUES ($1,NULL,$2,$2,'created')`,
-          [org.id, ownerId],
-        );
-        console.log(`  + organisation "${o.name}" (${org.public_code}, ${o.product})`);
-      });
-      stats.orgsInserted++;
+      if (!o.product) continue;
+      if (!products.has(o.product)) {
+        stats.productsSkipped++;
+        console.warn(`  ! "${o.name}": product "${o.product}" does not exist yet (create it in Core Admin, then run again)`);
+        continue;
+      }
+      try {
+        const started = await ds.transaction((m) => startProduct(m, { orgId: org.id, product: o.product!, userId: ownerId, userEmail: o.ownerEmail.toLowerCase() }));
+        if (started.created) {
+          stats.productsStarted++;
+          console.log(`  + "${o.name}" started ${o.product} (${started.status})`);
+        } else stats.productsKept++;
+      } catch (e) {
+        if ((e as { response?: { code?: string } }).response?.code !== "PRODUCT_HAS_NO_PLAN") throw e;
+        stats.productsSkipped++;
+        console.warn(`  ! "${o.name}": product "${o.product}" has no active public plan yet (publish one in Core Admin, then run again)`);
+      }
     }
   } finally {
     await ds.destroy();

@@ -19,6 +19,8 @@ export interface SyncSource {
 
 const ts = (n?: number | null) => (n ? new Date(n * 1000) : null);
 const live = (s: string) => s === "active" || s === "trialing";
+/** Statuses covered by the one-live-row-per-org-and-product index (uq_sub_org_product_live). */
+const holdsLiveSlot = (s: string) => ["trialing", "active", "past_due", "unpaid", "paused"].includes(s);
 
 type SubRow = {
   id: string; org_id: string; product_code: string; plan_id: string; status: string;
@@ -49,6 +51,21 @@ export class SubscriptionSyncService {
     const end = item?.current_period_end ?? null;
     const periodOk = !!start && !!end && end > start;
     const endedAt = sub.status === "canceled" ? ts(sub.ended_at) ?? new Date() : ts(sub.ended_at);
+
+    // The paid subscription takes over from the organisation's Core trial (trialing, no Stripe id), if it has one. Closed in this
+    // transaction and before the update below, which would otherwise break the one-live-row index. While the checkout is still
+    // incomplete the trial is left alone, so an owner who abandons the checkout keeps it.
+    if (holdsLiveSlot(sub.status) && !holdsLiveSlot(row.status)) {
+      const [closed] = await m.query(
+        `UPDATE subscriptions SET status = 'canceled', canceled_at = now(), ended_at = now()
+          WHERE org_id = $1 AND product_code = $2 AND status = 'trialing' AND stripe_subscription_id IS NULL AND id <> $3
+          RETURNING id`,
+        [row.org_id, row.product_code, row.id],
+      );
+      for (const trial of (closed ?? []) as { id: string }[]) {
+        await this.audit(m, source, { id: trial.id, org_id: row.org_id }, "subscription.trial_closed", { status: ["trialing", "canceled"] }, { replacedBy: row.id });
+      }
+    }
 
     // An UPDATE ... RETURNING is answered as [rows, rowCount]: firstRow() gives the row. Its version is the one AFTER this update.
     const updated = firstRow<{ version: number; current_period_end: Date | null; trial_end: Date | null }>(

@@ -71,9 +71,10 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # DocFlow login theme (Keycloakify). Build it first: pnpm --filter @docflow/accounts build-keycloak-theme
-      # Then restart Keycloak so it loads the JAR: docker compose -f infra/docker-compose.yml restart keycloak
-      - ../apps/accounts/dist_keycloak:/opt/keycloak/providers:ro
+      # Provider jars: DocFlow login theme (Keycloakify) + email code extension (infra/keycloak/extensions/email-otp).
+      # Build both into ./keycloak/providers with: pnpm build:keycloak
+      # Then recreate Keycloak so it loads them: docker compose -f infra/docker-compose.yml up -d --force-recreate keycloak
+      - ./keycloak/providers:/opt/keycloak/providers:ro
       # DocFlow account console theme (CSS on top of Keycloak's account UI). Edit the CSS and refresh; no rebuild needed.
       - ./keycloak/themes/docflow-account:/opt/keycloak/themes/docflow-account:ro
     healthcheck:

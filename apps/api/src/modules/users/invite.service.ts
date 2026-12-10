@@ -6,8 +6,12 @@ import type { InviteUserDto, InviteUserResult } from "./invite.dto";
 
 export const CUSTOMER_KEYCLOAK = Symbol("CUSTOMER_KEYCLOAK");
 
-/** What the person must do from the emailed link, in this order. */
-export const INVITE_ACTIONS = ["UPDATE_PASSWORD", "VERIFY_EMAIL"];
+/**
+ * What the person must do from the emailed link: set a password only. The email is verified with the 6-digit code that
+ * Keycloak asks for on the first sign-in (required action VERIFY_EMAIL_OTP, infra/keycloak/extensions/email-otp), the
+ * same as for everyone else. VERIFY_EMAIL is not sent: the realm's link-based verification is off.
+ */
+export const INVITE_ACTIONS = ["UPDATE_PASSWORD"];
 /** How long the emailed link works: 72 hours. */
 export const INVITE_LIFESPAN_SECONDS = 72 * 3600;
 
@@ -31,6 +35,12 @@ export function isInsideAppUrl(redirect: string, appUrl: string): boolean {
 
 const isUnique = (e: unknown) => e instanceof QueryFailedError && (e.driverError as { code?: string }).code === "23505";
 
+/**
+ * @deprecated Keycloak must not create accounts on behalf of products. Kept, with an unchanged contract, only because the
+ * CRM still depends on it; KYB and new products use the token-link flow instead (the product emails its own invite link;
+ * the person signs in or registers through Keycloak with login_hint and lands on /invite/accept). See CORE-GUIDE.md.
+ * Keycloak deletes accounts created here that never set a password 72 hours after creation (the link lifespan).
+ */
 @Injectable()
 export class InviteService {
   private readonly log = new Logger("InviteUser");

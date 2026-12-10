@@ -12,8 +12,10 @@ export interface OrganisationRow extends Organisation {
   subscriptionsActive: number;
   /** Products the organisation currently has (any subscription not canceled or expired). */
   products: { code: string; name: string; status: string }[];
-  /** The product the organisation was created from. */
-  createdFrom: { code: string; name: string };
+  /** The product of the earliest subscription (organisations are shared: this is history, not ownership). */
+  firstProduct: { code: string; name: string } | null;
+  /** Every product the organisation has a subscription to, in any status (what the admin product filter matches). */
+  productCodes: string[];
 }
 
 const SELECT = `
@@ -27,8 +29,10 @@ const SELECT = `
   COALESCE((SELECT json_agg(json_build_object('code', s.product_code, 'name', COALESCE(pr.name, s.product_code), 'status', s.status) ORDER BY s.product_code)
               FROM subscriptions s LEFT JOIN products pr ON pr.code = s.product_code
              WHERE s.org_id = o.id AND s.status NOT IN ('canceled','incomplete_expired')), '[]'::json) AS "products",
-  json_build_object('code', o.created_from_product, 'name',
-    COALESCE((SELECT pr.name FROM products pr WHERE pr.code = o.created_from_product), o.created_from_product)) AS "createdFrom"`;
+  (SELECT json_build_object('code', s.product_code, 'name', COALESCE(pr.name, s.product_code))
+     FROM subscriptions s LEFT JOIN products pr ON pr.code = s.product_code
+    WHERE s.org_id = o.id ORDER BY s.created_at, s.id LIMIT 1) AS "firstProduct",
+  COALESCE((SELECT array_agg(DISTINCT s.product_code ORDER BY s.product_code) FROM subscriptions s WHERE s.org_id = o.id), '{}') AS "productCodes"`;
 
 const FROM = `FROM organisations o JOIN users u ON u.id = o.owner_user_id`;
 
@@ -39,8 +43,8 @@ export function buildWhere(f: OrganisationFilter): { sql: string; params: unknow
   const bind = (v: unknown) => `$${params.push(v)}`;
   if (f.status?.length) where.push(`o.status = ANY(${bind(f.status)}::text[])`);
   if (f.productCode) {
-    const p = bind(f.productCode);
-    where.push(`(o.created_from_product = ${p} OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.product_code = ${p} AND s.status NOT IN ('canceled','incomplete_expired')))`);
+    // Any status: an organisation whose trial expired or whose subscription ended still shows under the product.
+    where.push(`EXISTS (SELECT 1 FROM subscriptions s WHERE s.org_id = o.id AND s.product_code = ${bind(f.productCode)})`);
   }
   if (f.q) {
     const like = bind(`%${f.q.replace(/[\\%_]/g, "\\$&")}%`);

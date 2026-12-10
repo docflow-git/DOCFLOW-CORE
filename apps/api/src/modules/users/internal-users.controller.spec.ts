@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ForbiddenException } from "@nestjs/common";
 import type { DataSource } from "typeorm";
+import type { OrganisationAccessService } from "../access/organisation-access.service";
 import type { AuthUser } from "../auth/auth.types";
 import { InternalUsersController, isInternalClient } from "./internal-users.controller";
 import type { InviteService } from "./invite.service";
@@ -29,8 +30,18 @@ describe("GET internal/users/by-sub/:sub", () => {
         return sql.includes("FROM users") ? [{ id: "u1", email: "a@b.c", firstName: null, lastName: null }] : [];
       },
     } as unknown as DataSource;
-    const organisationParams = () => calls.find((c) => c.sql.includes("FROM organisations"))?.params;
-    return { controller: new InternalUsersController(ds, {} as InviteService), calls, organisationParams };
+    const listed: unknown[][] = [];
+    const access = {
+      listOwned: async (userId: string, product: string) => {
+        listed.push([userId, product]);
+        return [
+          { id: "o1", publicCode: "ORG-1", name: "Acme", status: "active", createdAt: new Date(), products: [], subscriptionStatus: "trialing" },
+          { id: "o2", publicCode: "ORG-2", name: "Beta", status: "active", createdAt: new Date(), products: [], subscriptionStatus: "none" },
+        ];
+      },
+    } as unknown as OrganisationAccessService;
+    const organisationParams = () => listed[0];
+    return { controller: new InternalUsersController(ds, {} as InviteService, access), calls, organisationParams };
   }
 
   it("returns only the caller's product, derived from azp, with or without a matching ?product", async () => {
@@ -39,6 +50,12 @@ describe("GET internal/users/by-sub/:sub", () => {
       await controller.bySub("sub", caller(azp), product);
       assert.deepEqual(organisationParams(), ["u1", expected]);
     }
+  });
+
+  it("returns ALL owned organisations, each with the caller's product status (none = not started)", async () => {
+    const { controller } = build();
+    const res = await controller.bySub("sub", caller("kyb-api"));
+    assert.deepEqual(res.organisations.map((o) => [o.name, o.isOwner, o.subscriptionStatus]), [["Acme", true, "trialing"], ["Beta", true, "none"]]);
   });
 
   it("answers 403 for another product, a malformed or repeated ?product, and reads nothing about the person", async () => {

@@ -2,17 +2,34 @@ import { z } from "zod";
 import { ZodDto } from "../../common/pipes/zod-dto";
 import { ORGANISATION_STATUSES, type OrganisationStatus } from "./organisation.entity";
 
+const productCode = z.string().trim().regex(/^[a-z][a-z0-9_]{1,30}$/, "Not a product code");
+
 /**
  * POST /v1/organisations. The owner is always the signed-in customer; billing email defaults to theirs.
- * `product` is the product the organisation is created from; without it, the calling client's product is used.
+ * Organisations are shared across products: products are started with POST /v1/organisations/:id/products/:product/start.
+ * `product` is LEGACY (old KYB clients): when sent, that product is started in the same transaction.
  */
 export class CreateOrganisationDto extends ZodDto(
   z.object({
     name: z.string().trim().min(2).max(150),
     billingEmail: z.string().trim().toLowerCase().email().max(254).optional(),
-    product: z.string().trim().regex(/^[a-z][a-z0-9_]{1,30}$/, "Not a product code").optional(),
+    /** LEGACY: see above. */
+    product: productCode.optional(),
   }),
 ) {}
+
+/** PATCH /v1/me/default-organisation { organisationId } (null clears it). */
+export class SetDefaultOrganisationDto extends ZodDto(
+  z.object({ organisationId: z.string().uuid().nullable() }),
+) {}
+
+/** GET /v1/me/organisations?product=kyb (product optional). */
+export class MyOrganisationsQueryDto extends ZodDto(
+  z.object({ product: z.preprocess((v) => (v === "" ? undefined : v), productCode.optional()) }),
+) {}
+
+/** :product in POST /v1/organisations/:id/products/:product/start */
+export const PRODUCT_CODE = /^[a-z][a-z0-9_]{1,30}$/;
 
 export interface OrganisationView {
   id: string;
@@ -33,7 +50,7 @@ export class ListOrganisationsQueryDto extends ZodDto(
       (v) => (typeof v === "string" && v.trim() !== "" ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined),
       z.array(z.enum(ORGANISATION_STATUSES)).optional(),
     ),
-    /** Only organisations created from this product, or currently subscribed to it. */
+    /** Only organisations with a subscription to this product, in any status. */
     productCode: z.preprocess(blank, z.string().trim().regex(/^[a-z][a-z0-9_]{1,30}$/, "Not a product code").optional()),
     /** Matches organisation name or code, billing email or owner email. */
     q: z.preprocess(blank, z.string().trim().max(100).optional()),
@@ -67,7 +84,10 @@ export interface AdminOrganisationView {
   suspendedAt: Date | null;
   subscriptions: { total: number; active: number };
   products: { code: string; name: string; status: string }[];
-  createdFrom: { code: string; name: string };
+  /** The product of the organisation's earliest subscription; null when it never started one. */
+  firstProduct: { code: string; name: string } | null;
+  /** Every product with a subscription, in any status. */
+  productCodes: string[];
   createdAt: Date;
   updatedAt: Date;
 }

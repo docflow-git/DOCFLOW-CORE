@@ -17,7 +17,7 @@ export function PlansTable({ rows, productName, onOpen, onPublish, onArchive, on
   return (
     <Table>
       <THead><Tr className="hover:bg-transparent">
-        <Th className="pl-6">Plan</Th><Th>Product</Th><Th>Price</Th><Th className="text-right">Seats</Th><Th>Status</Th><Th>Store</Th><Th className="pr-6 text-right">Actions</Th>
+        <Th className="pl-6">Plan</Th><Th>Product</Th><Th>Price</Th><Th className="text-right">Max users</Th><Th>Status</Th><Th>Store</Th><Th className="pr-6 text-right">Actions</Th>
       </Tr></THead>
       <TBody>
         {rows.map((p) => {
@@ -30,7 +30,7 @@ export function PlansTable({ rows, productName, onOpen, onPublish, onArchive, on
                 {Number(p.priceAmount) === 0 ? <p className="font-medium">Free</p> : <p className="font-medium">{money(p.priceAmount, p.currency)} <span className="font-normal text-muted-foreground">{intervalText(p)}</span></p>}
                 <p className="text-xs text-muted-foreground">{Number(p.priceAmount) === 0 ? '' : p.vatInclusive ? 'incl. VAT' : 'excl. VAT'}{p.trialDays ? `${Number(p.priceAmount) === 0 ? '' : ' · '}${p.trialDays}-day trial` : ''}</p>
               </Td>
-              <Td className="text-right">{p.seatsIncluded}</Td>
+              <Td className="text-right">{p.maxUsers ?? 'Unlimited'}</Td>
               <Td><Badge variant={variant}>{label}</Badge></Td>
               <Td className="text-muted-foreground">{p.isPublic ? 'Listed' : 'Hidden'}</Td>
               <Td className="pr-6 text-right">

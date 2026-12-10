@@ -26,7 +26,6 @@ export function OrganisationsTable({ rows, onView }: Props) {
             <Td>
               <div className="flex flex-wrap gap-1">
                 {o.products.map((p) => <Badge key={p.code} variant={p.status === 'active' || p.status === 'trialing' ? 'info' : 'warning'} title={p.status}>{p.name}</Badge>)}
-                {!o.products.some((p) => p.code === o.createdFrom.code) && <Badge variant="neutral" title="Created from this product; not subscribed to it">{o.createdFrom.name} · no subscription</Badge>}
               </div>
             </Td>
             <Td>

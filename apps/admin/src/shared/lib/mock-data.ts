@@ -4,7 +4,7 @@ export type SubStatus = 'incomplete' | 'incomplete_expired' | 'trialing' | 'acti
 export type ProductStatus = 'active' | 'coming_soon' | 'retired';
 
 export interface Product { id: string; code: string; name: string; tagline: string; status: ProductStatus }
-export interface Organisation { id: string; code: string; name: string; owner: string; ownerId: string; ownerEmail: string; subscriptions: number; activeSubscriptions: number; products: { code: string; name: string; status: string }[]; createdFrom: { code: string; name: string }; trnVerified: boolean; status: 'active' | 'suspended' | 'closed'; created: string }
+export interface Organisation { id: string; code: string; name: string; owner: string; ownerId: string; ownerEmail: string; subscriptions: number; activeSubscriptions: number; products: { code: string; name: string; status: string }[]; /** Product of the earliest subscription; null when none was ever started. */ firstProduct: { code: string; name: string } | null; /** Every product with a subscription, in any status (the product filter). */ productCodes: string[]; trnVerified: boolean; status: 'active' | 'suspended' | 'closed'; created: string }
 export interface Subscription { id: string; org: string; product: string; productName: string; plan: string; interval: 'month' | 'year'; amount: number; seats: number; status: SubStatus; renews: string }
 
 export const organisations: Organisation[] = [];

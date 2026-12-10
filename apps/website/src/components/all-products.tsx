@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import { Button, cn } from "@docflow/ui";
 import { fetchProducts, type PublicProduct } from "@/lib/products";
 import { useAuth } from "./auth-provider";
@@ -38,8 +38,18 @@ function HeroAction() {
 
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; products: PublicProduct[] };
 
+/**
+ * Products that do not use the DocFlow account yet: the customer registers on the product's own site (its appUrl).
+ * Move this to the product data in Core (for example a `separateSignup` flag) when more products need it.
+ */
+const SEPARATE_SIGNUP = new Set(["einvoice"]);
+
+/** Products with a landing page on this website: the card opens it instead of the product's appUrl. */
+const LANDING_PAGES: Record<string, string> = { suite: "/suite", kyb: "/kyb", workspace: "/workspace" };
+
 function ProductCard({ product }: { product: PublicProduct }) {
   const live = product.status === "active";
+  const separate = SEPARATE_SIGNUP.has(product.code);
 
   const body = (
     <>
@@ -62,10 +72,20 @@ function ProductCard({ product }: { product: PublicProduct }) {
 
       <div className="mt-auto pt-6 text-sm font-medium uppercase tracking-wide">
         {live ? (
-          <span className="inline-flex items-center gap-1 text-primary">
-            Explore Product
-            <ChevronRight className="size-4 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" aria-hidden="true" />
-          </span>
+          separate ? (
+            <>
+              <span className="mb-2 block text-xs font-normal normal-case tracking-normal text-muted-foreground">Separate registration</span>
+              <span className="inline-flex items-center gap-1 text-primary">
+                Register for e-Invoicing
+                <ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 rtl:-scale-x-100" aria-hidden="true" />
+              </span>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-primary">
+              Explore Product
+              <ChevronRight className="size-4 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" aria-hidden="true" />
+            </span>
+          )
         ) : (
           <span className="text-placeholder">Coming soon</span>
         )}
@@ -77,7 +97,7 @@ function ProductCard({ product }: { product: PublicProduct }) {
   return (
     <li className="border-b border-e border-border">
       {live ? (
-        <a href={product.appUrl} className={cn(cell, "bg-muted/60 outline-none hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
+        <a href={LANDING_PAGES[product.code] ?? product.appUrl} className={cn(cell, "bg-muted/60 outline-none hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
           {body}
         </a>
       ) : (

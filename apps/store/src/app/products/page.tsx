@@ -1,7 +1,7 @@
-import { ProductsPage } from "@/components/dashboard-lists";
+import { ProductsCatalog } from "@/components/purchase/products-catalog";
 
-export const metadata = { title: "My Products | DocFlow Store" };
+export const metadata = { title: "My Products | My DocFlow" };
 
 export default function Page() {
-  return <ProductsPage />;
+  return <ProductsCatalog />;
 }

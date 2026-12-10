@@ -10,6 +10,7 @@ Local setup is in [README.md](./README.md). The UI code is explained in [apps/ac
 |---|---|---|
 | Keycloak server | `quay.io/keycloak/keycloak:26.8.1` | Custom image (step 2) |
 | **Login theme** `docflow` (sign in, register, reset password, …) | `apps/accounts/src/login` → `docflow-theme.jar` | Copied into `/opt/keycloak/providers` in the image |
+| **Email code extension** (required action `VERIFY_EMAIL_OTP`, invite email lock, cleanup, `docflow-email` theme) | `infra/keycloak/extensions/email-otp` → `docflow-email-otp.jar` | Copied into `/opt/keycloak/providers` in the image. **Required**: the realm file enables `VERIFY_EMAIL_OTP` and uses its flow step |
 | **Account area** `docflow-account` (profile, security, sessions) | `apps/accounts/src/account-app` → `infra/keycloak/themes/docflow-account` | Copied into `/opt/keycloak/themes` in the image |
 | Realms, clients, themes per realm | `infra/keycloak/realms/*.json` | Applied by keycloak-config-cli (step 5) |
 | Database | Azure Database for PostgreSQL | `KC_DB_URL` |
@@ -85,8 +86,9 @@ From the repo root:
 ```bash
 pnpm install
 
-# Login theme -> apps/accounts/dist_keycloak/docflow-theme.jar
-pnpm --filter @docflow/accounts build-keycloak-theme
+# Login theme + email code extension -> infra/keycloak/providers/{docflow-theme.jar,docflow-email-otp.jar}
+# (needs JDK 21 and Maven; runs the extension's unit tests)
+pnpm build:keycloak
 
 # Account area -> infra/keycloak/themes/docflow-account/account/resources/app/{app.js,app.css}
 pnpm --filter @docflow/accounts build:account
@@ -95,7 +97,7 @@ pnpm --filter @docflow/accounts build:account
 Check both outputs exist:
 
 ```bash
-ls apps/accounts/dist_keycloak/docflow-theme.jar
+ls infra/keycloak/providers/docflow-theme.jar infra/keycloak/providers/docflow-email-otp.jar
 ls infra/keycloak/themes/docflow-account/account/resources/app/
 ```
 
@@ -111,8 +113,8 @@ ENV KC_DB=postgres
 ENV KC_HEALTH_ENABLED=true
 ENV KC_METRICS_ENABLED=true
 
-# Login theme (Keycloakify JAR)
-COPY apps/accounts/dist_keycloak/docflow-theme.jar /opt/keycloak/providers/
+# Login theme (Keycloakify JAR) + email code extension
+COPY infra/keycloak/providers/docflow-theme.jar infra/keycloak/providers/docflow-email-otp.jar /opt/keycloak/providers/
 # Account area theme (FreeMarker template + built React bundle)
 COPY infra/keycloak/themes/docflow-account /opt/keycloak/themes/docflow-account
 
@@ -301,4 +303,5 @@ cache the old CSS/JS for a short time: test in a private window.
 | Realm import fails on a missing variable | A secret without a default is not set (`CORE_API_SECRET`, `CORE_ADMIN_API_SECRET`, `KYB_API_SECRET`, `CRM_API_SECRET`). |
 | No emails | Check `SMTP_*` values; re-run step 5 after changing them (they are stored in the realm). |
 | Old UI after deploy | The container still runs the old tag, or the browser cached it. |
-| Keycloakify build fails | JDK 17+ or Maven not on the PATH. On Windows, stop any local Keycloak that locks `dist_keycloak/docflow-theme.jar`. |
+| Keycloakify or extension build fails | JDK 21 or Maven not on the PATH. On Windows, stop any local Keycloak that locks the jars in `infra/keycloak/providers`. |
+| Sign-up shows an error / no code email | `docflow-email-otp.jar` missing from the image (realm import also fails on the unknown `docflow-invite-email` step), or SMTP not set. |

@@ -1,64 +1,76 @@
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { Lock } from "lucide-react";
 import { Checkbox, Input } from "@docflow/ui";
 import Template from "../Template";
 import { FormField } from "../components/FormField";
 import { PasswordInput } from "../components/PasswordInput";
 import { SubmitButton } from "../components/SubmitButton";
 import { useResetOnPageShow } from "../components/useResetOnPageShow";
+import { passwordRules, splitFullName } from "../components/passwordRules";
+import { PasswordRulesInfo, PasswordStrength } from "../components/PasswordRulesInfo";
 import type { PageProps } from "./types";
 
-const AUTOCOMPLETE: Record<string, string> = { firstName: "given-name", lastName: "family-name", email: "email", username: "username" };
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+type ClientErrors = Partial<Record<"fullName" | "email" | "password" | "password-confirm" | "termsAccepted", string>>;
+
+/**
+ * Create account: Full name, Email, Password, Confirm password, Terms. No organisation (created later in My Dashboard).
+ *
+ * The form posts straight to Keycloak (url.registrationAction); the password never goes through Core. Keycloak checks
+ * everything again on the server: user profile, password policy, terms (registration flow "docflow registration") and,
+ * on invites, that the email matches the login_hint (step "docflow-invite-email"). After it, Keycloak emails a 6-digit
+ * code (required action VERIFY_EMAIL_OTP) and then returns to the app's redirect_uri.
+ */
 export default function Register(props: PageProps<"register.ftl">) {
   const { kcContext, i18n } = props;
-  const { realm, url, profile, messagesPerField, passwordRequired, passwordPolicies, properties } = kcContext;
+  const { realm, url, profile, messagesPerField, passwordPolicies, properties, inviteEmail } = kcContext;
   const { msgStr } = i18n;
 
+  const attrs = profile.attributesByName;
+  const serverError = (name: string) => (messagesPerField.existsError(name) ? messagesPerField.get(name) : undefined);
+
+  // After a server-side error Keycloak sends back what was typed (never the password).
+  const initialFullName = [attrs.firstName?.value, attrs.lastName?.value].filter(Boolean).join(" ");
+  const lockedEmail = inviteEmail?.trim() || undefined;
+  const initialEmail = lockedEmail ?? attrs.email?.value ?? "";
+
+  const [fullName, setFullName] = useState(initialFullName);
+  const [email, setEmail] = useState(initialEmail);
+  const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [termsError, setTermsError] = useState(false);
-  const termsRef = useRef<HTMLButtonElement>(null);
+  const [errors, setErrors] = useState<ClientErrors>({});
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   useResetOnPageShow(useCallback(() => setIsSubmitting(false), []));
 
-  // Keycloak 26.8 does not send `passwordRequired` on this page even though the registration flow validates passwords,
-  // so show the fields unless Keycloak explicitly says they are not required.
-  const showPasswordFields = (passwordRequired as boolean | undefined) ?? true;
+  const rules = useMemo(() => passwordRules(passwordPolicies, (key, ...args) => msgStr(key, ...args)), [passwordPolicies, msgStr]);
+  const { firstName, lastName } = splitFullName(fullName);
 
-  const attrs = profile.attributesByName;
-  const errorOf = (name: string) => (messagesPerField.existsError(name) ? messagesPerField.get(name) : undefined);
-  const known = ["firstName", "lastName", "email", "username", "locale"];
-  const extraAttributes = Object.values(attrs).filter(a => !known.includes(a.name) && !a.readOnly);
-
-  const textField = (name: string, label: string, placeholder?: string) => {
-    const attr = attrs[name];
-    if (!attr) return null;
-    return (
-      <FormField key={name} id={name} label={label} error={errorOf(name)}>
-        {a11y => (
-          <Input
-            {...a11y}
-            name={name}
-            type={name === "email" ? "email" : "text"}
-            autoComplete={AUTOCOMPLETE[name]}
-            placeholder={placeholder}
-            defaultValue={attr.value ?? ""}
-            readOnly={attr.readOnly}
-          />
-        )}
-      </FormField>
-    );
-  };
-
-  const passwordHint = passwordPolicies?.length !== undefined ? msgStr("passwordHint", String(passwordPolicies.length)) : msgStr("passwordHintGeneric");
-
-  const termsServerError = errorOf("termsAccepted");
-  const termsMessage = termsError ? msgStr("termsRequired") : termsServerError;
+  const nameError = errors.fullName ?? serverError("firstName") ?? serverError("lastName");
+  const emailError = errors.email ?? serverError("email") ?? serverError("username");
+  const passwordError = errors.password ?? serverError("password");
+  const confirmError = errors["password-confirm"] ?? serverError("password-confirm");
+  const termsError = errors.termsAccepted ?? serverError("termsAccepted");
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-    if (!termsAccepted) {
+    const data = new FormData(e.currentTarget);
+    const confirm = String(data.get("password-confirm") ?? "");
+    const next: ClientErrors = {};
+    if (!firstName) next.fullName = msgStr("fullNameRequired");
+    if (!EMAIL_RE.test(email.trim())) next.email = msgStr("invalidEmailMessage");
+    if (!password) next.password = msgStr("missingPasswordMessage");
+    else if (rules.some(r => !r.ok(password, email))) next.password = msgStr("passwordRulesNotMet");
+    if (password && confirm !== password) next["password-confirm"] = msgStr("notMatchPasswordMessage");
+    if (!termsAccepted) next.termsAccepted = msgStr("termsRequired");
+
+    if (Object.keys(next).length > 0) {
       e.preventDefault();
-      setTermsError(true);
-      termsRef.current?.focus();
+      setErrors(next);
+      if (next.password && password) setRulesOpen(true);
+      const firstInvalid = (["fullName", "email", "password", "password-confirm", "termsAccepted"] as const).find(k => next[k]);
+      if (firstInvalid) formRef.current?.querySelector<HTMLElement>(`#${firstInvalid}`)?.focus();
       return;
     }
     setIsSubmitting(true);
@@ -69,47 +81,110 @@ export default function Register(props: PageProps<"register.ftl">) {
       kcContext={kcContext}
       i18n={i18n}
       title={msgStr("createAccountTitle")}
-      description={msgStr("createAccountSubtitle")}
+      description={
+        <p className="flex flex-wrap items-center gap-x-1.5">
+          {lockedEmail ? msgStr("createAccountInviteSubtitle") : msgStr("alreadyHaveAccount")}
+          <a href={url.loginUrl} className="font-medium underline underline-offset-4">
+            {msgStr(lockedEmail ? "signInInsteadLink" : "signInLink")}
+          </a>
+        </p>
+      }
       documentTitle={`${msgStr("createAccountTitle")} | ${realm.displayName || realm.name}`}
     >
-      <form id="kc-register-form" action={url.registrationAction} method="post" noValidate onSubmit={onSubmit} className="space-y-3.5">
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          {textField("firstName", msgStr("firstNameLabel"), msgStr("firstNamePlaceholder"))}
-          {textField("lastName", msgStr("lastNameLabel"), msgStr("lastNamePlaceholder"))}
-        </div>
-        {!realm.registrationEmailAsUsername ? textField("username", msgStr("emailLabel"), msgStr("emailPlaceholder")) : null}
-        {textField("email", msgStr("emailLabel"), msgStr("emailPlaceholder"))}
+      <form ref={formRef} id="kc-register-form" action={url.registrationAction} method="post" noValidate onSubmit={onSubmit} className="space-y-3.5">
+        <FormField id="fullName" label={msgStr("fullNameLabel")} error={nameError}>
+          {a11y => (
+            <Input
+              {...a11y}
+              type="text"
+              autoComplete="name"
+              placeholder={msgStr("fullNamePlaceholder")}
+              value={fullName}
+              required
+              maxLength={255}
+              onChange={e => {
+                setFullName(e.target.value);
+                setErrors(x => ({ ...x, fullName: undefined }));
+              }}
+            />
+          )}
+        </FormField>
+        {/* Keycloak's user profile has firstName + lastName: first word, then the rest. */}
+        <input type="hidden" name="firstName" value={firstName} />
+        <input type="hidden" name="lastName" value={lastName} />
 
-        {showPasswordFields ? (
-          <>
-            <FormField id="password" label={msgStr("passwordLabel")} error={errorOf("password")} hint={passwordHint}>
-              {a11y => <PasswordInput {...a11y} name="password" i18n={i18n} autoComplete="new-password" placeholder={msgStr("newPasswordPlaceholder")} />}
-            </FormField>
-            <FormField id="password-confirm" label={msgStr("confirmPasswordLabel")} error={errorOf("password-confirm")}>
-              {a11y => <PasswordInput {...a11y} name="password-confirm" i18n={i18n} autoComplete="new-password" placeholder={msgStr("confirmPasswordPlaceholder")} />}
-            </FormField>
-          </>
-        ) : null}
+        <FormField id="email" label={msgStr("emailLabel")} error={emailError} hint={lockedEmail ? msgStr("inviteEmailLockedHint") : undefined}>
+          {a11y => (
+            <div className="relative">
+              <Input
+                {...a11y}
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder={msgStr("emailPlaceholder")}
+                value={email}
+                readOnly={lockedEmail !== undefined}
+                aria-readonly={lockedEmail !== undefined ? true : undefined}
+                className={lockedEmail ? "cursor-not-allowed border-dashed pe-11 text-muted-foreground" : undefined}
+                required
+                onChange={e => {
+                  setEmail(e.target.value);
+                  setErrors(x => ({ ...x, email: undefined }));
+                }}
+              />
+              {lockedEmail ? <Lock className="pointer-events-none absolute end-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /> : null}
+            </div>
+          )}
+        </FormField>
+        {!realm.registrationEmailAsUsername ? <input type="hidden" name="username" value={email} /> : null}
 
-        {extraAttributes.map(attr => (
-          <FormField key={attr.name} id={attr.name} label={attr.displayName ?? attr.name} error={errorOf(attr.name)}>
-            {a11y => <Input {...a11y} name={attr.name} type="text" defaultValue={attr.value ?? ""} />}
+        <div className="relative">
+          <PasswordRulesInfo rules={rules} password={password} email={email} open={rulesOpen} onOpenChange={setRulesOpen} i18n={i18n} />
+          <FormField id="password" label={msgStr("passwordLabel")} error={passwordError}>
+            {a11y => (
+              <PasswordInput
+                {...a11y}
+                name="password"
+                i18n={i18n}
+                autoComplete="new-password"
+                placeholder={msgStr("newPasswordPlaceholder")}
+                required
+                onChange={e => {
+                  setPassword(e.target.value);
+                  setErrors(x => ({ ...x, password: undefined }));
+                }}
+              />
+            )}
           </FormField>
-        ))}
+          <PasswordStrength rules={rules} password={password} email={email} i18n={i18n} />
+        </div>
+
+        <FormField id="password-confirm" label={msgStr("confirmPasswordLabel")} error={confirmError}>
+          {a11y => (
+            <PasswordInput
+              {...a11y}
+              name="password-confirm"
+              i18n={i18n}
+              autoComplete="new-password"
+              placeholder={msgStr("confirmPasswordPlaceholder")}
+              required
+              onChange={() => setErrors(x => ({ ...x, "password-confirm": undefined }))}
+            />
+          )}
+        </FormField>
 
         <div className="space-y-1.5">
-          <label htmlFor="termsAccepted" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <label htmlFor="termsAccepted" className="flex min-h-11 cursor-pointer items-center gap-3 text-[13px] text-muted-foreground">
             <Checkbox
               id="termsAccepted"
               name="termsAccepted"
-              ref={termsRef}
               checked={termsAccepted}
               onCheckedChange={checked => {
                 setTermsAccepted(checked === true);
-                setTermsError(false);
+                setErrors(x => ({ ...x, termsAccepted: undefined }));
               }}
-              aria-invalid={termsMessage ? true : undefined}
-              aria-describedby={termsMessage ? "termsAccepted-error" : undefined}
+              aria-invalid={termsError ? true : undefined}
+              aria-describedby={termsError ? "termsAccepted-error" : undefined}
             />
             <span>
               {msgStr("termsAgreeBefore")}{" "}
@@ -122,9 +197,9 @@ export default function Register(props: PageProps<"register.ftl">) {
               </a>
             </span>
           </label>
-          {termsMessage ? (
+          {termsError ? (
             <p id="termsAccepted-error" className="text-sm text-destructive">
-              {termsMessage}
+              {termsError}
             </p>
           ) : null}
         </div>
@@ -132,12 +207,6 @@ export default function Register(props: PageProps<"register.ftl">) {
         <SubmitButton label={msgStr("createAccountButton")} busyLabel={msgStr("creatingAccountButton")} isSubmitting={isSubmitting} />
       </form>
 
-      <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-sm text-muted-foreground">
-        {msgStr("alreadyHaveAccount")}
-        <a href={url.loginUrl} className="inline-flex min-h-11 items-center font-medium">
-          {msgStr("signInLink")}
-        </a>
-      </p>
     </Template>
   );
 }

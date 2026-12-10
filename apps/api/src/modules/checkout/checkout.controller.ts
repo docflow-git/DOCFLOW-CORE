@@ -1,11 +1,13 @@
-import { Body, Controller, Headers, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Headers, HttpCode, Post, UseGuards } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { OwnerGuard } from "../../common/guards/owner.guard";
 import type { AuthUser } from "../auth/auth.types";
 import { CreateCheckoutSessionDto } from "./checkout.dto";
 import { CheckoutService } from "./checkout.service";
 
-/** /v1/checkout — any signed-in customer. */
+/** /v1/checkout: organisation owners only (OwnerGuard: 403 NOT_AN_OWNER). The service also checks the caller owns `customerId`. */
 @Controller({ path: "checkout", version: "1" })
+@UseGuards(OwnerGuard)
 export class CheckoutController {
   constructor(private readonly checkout: CheckoutService) {}
 

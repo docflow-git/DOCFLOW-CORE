@@ -18,7 +18,8 @@ export class Plan {
   @Column({ name: "vat_inclusive", type: "boolean", default: false }) vatInclusive!: boolean;
   @Column({ name: "trial_days", type: "int", nullable: true }) trialDays!: number | null;
   @Column({ type: "jsonb", default: {} }) features!: Record<string, number | boolean>;
-  @Column({ name: "seats_included", type: "int", default: 1 }) seatsIncluded!: number;
+  /** Seat limit: how many users the organisation may have in the product. NULL = unlimited. Column seats_included; "maxUsers" in the API. */
+  @Column({ name: "seats_included", type: "int", nullable: true }) maxUsers!: number | null;
   @Column({ type: "text", default: "draft" }) status!: PlanStatus;
   @Column({ name: "is_public", type: "boolean", default: true }) isPublic!: boolean;
   @Column({ name: "sort_order", type: "int", default: 100 }) sortOrder!: number;

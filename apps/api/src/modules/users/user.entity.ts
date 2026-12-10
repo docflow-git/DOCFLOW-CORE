@@ -16,6 +16,8 @@ export class User {
   @Column({ type: "text", default: "active" }) status!: UserStatus;
   @Column({ name: "last_login_at", type: "timestamptz", nullable: true }) lastLoginAt!: Date | null;
   @Column({ name: "disabled_at", type: "timestamptz", nullable: true }) disabledAt!: Date | null;
+  /** The organisation My Dashboard opens first. ON DELETE SET NULL; the API only accepts one the user owns. */
+  @Column({ name: "default_organisation_id", type: "uuid", nullable: true }) defaultOrganisationId!: string | null;
   @Column({ name: "deleted_at", type: "timestamptz", nullable: true }) deletedAt!: Date | null;
   @Column({ type: "int", default: 1 }) version!: number;
   @CreateDateColumn({ name: "created_at", type: "timestamptz" }) createdAt!: Date;

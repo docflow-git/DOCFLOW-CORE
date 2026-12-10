@@ -1,7 +1,8 @@
 # Seed: users and organisations
 
 Loads customer **users** and their **organisations** into an environment (local or staging), so staging has the same test
-data as local. Nothing else is seeded: no products, plans, subscriptions, transactions or Stripe data.
+data as local. Each organisation's `product` is started (a trial or pending subscription on the product's default plan).
+Nothing else is seeded: no products, plans, paid subscriptions, transactions or Stripe data.
 
 | File | What |
 |---|---|
@@ -14,9 +15,11 @@ For each **user** in the JSON:
 1. Looks the email up in Keycloak (customer realm `docflow`). If missing, creates it with the password in `SEED_USER_PASSWORD`.
 2. Looks up the Core `users` row by `keycloak_sub`. If missing, inserts it. An existing row is never changed.
 
-For each **organisation**:
-3. If its `product` does not exist in `products`, it is **skipped** with a warning (create the product in Core Admin, then run again).
-4. Looks it up by owner + product + name. If missing, inserts it plus its first `organisation_owner_history` row.
+For each **organisation** (organisations are shared across products: they belong to the owner, not to a product):
+3. Looks it up by owner + name. If missing, inserts it (with no product) plus its first `organisation_owner_history` row.
+4. If it has a `product`, starts it with the same logic as `POST /v1/organisations/:id/products/:product/start`: a trial when
+   the default plan (active, public, lowest sort order) has trial days, otherwise a pending subscription. An existing one is kept.
+   A product that does not exist yet, or has no active public plan, is **skipped** with a warning (fix it in Core Admin, run again).
 
 It is safe to run again: nothing is duplicated. It refuses to run with `NODE_ENV=production`.
 
@@ -75,7 +78,9 @@ Edit `users-organisations.json` by hand, or export again from the local database
 ```bash
 docker compose -f infra/docker-compose.yml exec -T api-db psql -U postgres -d docflow -c \
   "SELECT u.email, u.first_name, u.last_name, u.email_verified FROM users u WHERE u.status = 'active'" -c \
-  "SELECT o.name, u.email AS owner, o.billing_email, o.created_from_product, o.signup_source, o.country
+  "SELECT o.name, u.email AS owner, o.billing_email,
+          (SELECT s.product_code FROM subscriptions s WHERE s.org_id = o.id ORDER BY s.created_at LIMIT 1) AS product,
+          o.signup_source, o.country
      FROM organisations o JOIN users u ON u.id = o.owner_user_id WHERE o.status <> 'closed'"
 ```
 
@@ -100,6 +105,7 @@ Format:
 |---|---|
 | `<email> is not in Keycloak: set SEED_USER_PASSWORD` | Set the variable, or create the user in Keycloak first |
 | `users row for <email> points to keycloak_sub X, but Keycloak has Y` | The database and Keycloak do not belong together (for example a copied database). Fix that row by hand; the script never relinks accounts on its own. |
-| `skipped "<org>": product "<code>" does not exist yet` | Create the product in Core Admin and run again |
+| `"<org>": product "<code>" does not exist yet` | Create the product in Core Admin and run again |
+| `"<org>": product "<code>" has no active public plan yet` | Publish a plan for it in Core Admin and run again |
 | `Keycloak token request failed: 401` | Wrong `KEYCLOAK_CUSTOMER_CLIENT_SECRET`, or the realm import has not run |
 | `Refusing to seed with NODE_ENV=production` | By design: never seed test data into production |
