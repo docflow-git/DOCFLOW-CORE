@@ -31,7 +31,7 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
   const [interval, setInterval] = useState<BillingInterval>(base?.billingInterval ?? 'month');
   const [every, setEvery] = useState(String(base?.intervalCount ?? 1));
   const [vat, setVat] = useState(base?.vatInclusive ?? false);
-  const [seats, setSeats] = useState(String(base?.seatsIncluded ?? 1));
+  const [seats, setSeats] = useState(base?.maxUsers == null ? '' : String(base.maxUsers));
   const [trial, setTrial] = useState(base?.trialDays == null ? '' : String(base.trialDays));
   const [featureText, setFeatureText] = useState(featuresToText(base?.features ?? {}));
   const [isPublic, setIsPublic] = useState(base?.isPublic ?? true);
@@ -49,7 +49,8 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
   const priceOk = /^\d{1,10}(\.\d{1,2})?$/.test(price.trim());
   const everyN = Number(every), seatsN = Number(seats), trialN = Number(trial), sortN = Number(sort);
   const trialOk = trial.trim() === '' || intOk(trialN, 0, 90);
-  const valid = !!productCode && name.trim().length >= 2 && codeOk && !duplicate && priceOk && /^[A-Za-z]{3}$/.test(currency) && intOk(everyN, 1, 12) && intOk(seatsN, 1, 100000) && trialOk && intOk(sortN, 0, 10000) && parsed.errors.length === 0;
+  const seatsOk = seats.trim() === '' || intOk(seatsN, 1, 100000);
+  const valid = !!productCode && name.trim().length >= 2 && codeOk && !duplicate && priceOk && /^[A-Za-z]{3}$/.test(currency) && intOk(everyN, 1, 12) && seatsOk && trialOk && intOk(sortN, 0, 10000) && parsed.errors.length === 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -60,7 +61,7 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
     for (const f of parsed.features) features[f.key] = f.value;
     const input: PlanInput = {
       name: name.trim(), description: description.trim() || null, priceAmount: price.trim(), currency: currency.toUpperCase(), billingInterval: interval,
-      intervalCount: everyN, vatInclusive: vat, trialDays: trial.trim() === '' ? null : trialN, features, seatsIncluded: seatsN, isPublic, sortOrder: sortN,
+      intervalCount: everyN, vatInclusive: vat, trialDays: trial.trim() === '' ? null : trialN, features, maxUsers: seats.trim() === '' ? null : seatsN, isPublic, sortOrder: sortN,
     };
     try {
       if (editing) dispatch(patchPlans({ id: base!.id, changes: await updatePlan(base!.id, input) }));
@@ -154,8 +155,8 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
 
             <Section title="What's included" description="Limits and features customers get with this plan.">
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field id="pl-seats" label="Seats included" help="How many users can use the product on this plan." error={!intOk(seatsN, 1, 100000) && 'Enter a whole number, 1 or more.'}>
-                  <Input id="pl-seats" inputMode="numeric" value={seats} onChange={(e) => setSeats(e.target.value)} />
+                <Field id="pl-seats" label="Max users (optional)" help="How many users an organisation can have in the product on this plan. Leave empty for unlimited." error={!seatsOk && 'Enter a whole number, 1 or more, or leave it empty.'}>
+                  <Input id="pl-seats" inputMode="numeric" value={seats} onChange={(e) => setSeats(e.target.value)} placeholder="Unlimited" />
                 </Field>
                 <Field id="pl-trial" label="Free trial (days, optional)" help="Leave empty to use the product's default trial." error={!trialOk && 'Enter a whole number from 0 to 90.'}>
                   <Input id="pl-trial" inputMode="numeric" value={trial} onChange={(e) => setTrial(e.target.value)} placeholder="Use product default" />

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule, type ConfigType } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { AccessModule } from "../access/access.module";
 import keycloakCustomerConfig from "../../config/keycloak-customer.config";
 import { KeycloakAdminService } from "../staff/keycloak-admin.service";
 import { AdminUsersController } from "./admin-users.controller";
@@ -10,7 +11,7 @@ import { User } from "./user.entity";
 import { UsersService } from "./users.service";
 
 @Module({
-  imports: [ConfigModule.forFeature(keycloakCustomerConfig), TypeOrmModule.forFeature([User])],
+  imports: [ConfigModule.forFeature(keycloakCustomerConfig), TypeOrmModule.forFeature([User]), AccessModule],
   controllers: [AdminUsersController, InternalUsersController],
   providers: [
     UsersService,

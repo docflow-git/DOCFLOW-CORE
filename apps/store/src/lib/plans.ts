@@ -11,7 +11,8 @@ export type Plan = {
   vatInclusive: boolean;
   trialDays: number | null;
   features: Record<string, number | boolean>;
-  seatsIncluded: number;
+  /** Seat limit; null = unlimited. */
+  maxUsers: number | null;
 };
 
 /** Active public plans of one service (the service name is the product code, e.g. "kyb"). */

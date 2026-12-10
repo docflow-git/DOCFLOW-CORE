@@ -18,6 +18,7 @@ import { PlansModule } from './modules/plans/plans.module';
 import { ProductsModule } from './modules/products/products.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { AccessModule } from './modules/access/access.module';
 import { EntitlementsModule } from './modules/entitlements/entitlements.module';
 import { AuditLogModule } from './modules/audit-log/audit-log.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
@@ -46,6 +47,7 @@ import { EmailOutboxModule } from './modules/email-outbox/email-outbox.module';
     StripeModule,
     CheckoutModule,
     SubscriptionsModule,
+    AccessModule,
     EntitlementsModule,
     AuditLogModule,
     TransactionsModule,

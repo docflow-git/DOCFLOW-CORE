@@ -25,7 +25,18 @@ export default function Login(props: PageProps<"login.ftl">) {
       kcContext={kcContext}
       i18n={i18n}
       title={msgStr("signInTitle")}
-      description={msgStr(realm.name === "docflow-admin" ? "adminSignInSubtitle" : "signInSubtitle")}
+      description={
+        canRegister ? (
+          <p className="flex flex-wrap items-center gap-x-1.5">
+            {msgStr("newToDocflow")}
+            <a href={url.registrationUrl} className="font-medium underline underline-offset-4">
+              {msgStr("createAccountLink")}
+            </a>
+          </p>
+        ) : (
+          msgStr(realm.name === "docflow-admin" ? "adminSignInSubtitle" : "signInSubtitle")
+        )
+      }
       documentTitle={`${msgStr("signInTitle")} | ${realm.displayName || realm.name}`}
     >
       {realm.password ? (
@@ -74,14 +85,6 @@ export default function Login(props: PageProps<"login.ftl">) {
         </form>
       ) : null}
 
-      {canRegister ? (
-        <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-sm text-muted-foreground">
-          {msgStr("newToDocflow")}
-          <a href={url.registrationUrl} className="inline-flex min-h-11 items-center font-medium">
-            {msgStr("createAccountLink")}
-          </a>
-        </p>
-      ) : null}
     </Template>
   );
 }

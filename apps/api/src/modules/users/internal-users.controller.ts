@@ -2,13 +2,16 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException,
 import { DataSource } from "typeorm";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { InviteLimit } from "../../common/decorators/rate-limit.decorator";
+import type { AccessStatus } from "../access/access-status";
+import { OrganisationAccessService } from "../access/organisation-access.service";
 import type { AuthUser } from "../auth/auth.types";
 import { InviteUserDto, type InviteUserResult } from "./invite.dto";
 import { InviteService } from "./invite.service";
 
 export interface InternalUserContext {
   user: { id: string; email: string; firstName: string | null; lastName: string | null };
-  organisations: { id: string; publicCode: string; name: string; isOwner: boolean }[];
+  /** Every organisation the person owns (organisations are shared across products). isOwner is always true: Core stores no members. */
+  organisations: { id: string; publicCode: string; name: string; isOwner: true; subscriptionStatus: AccessStatus }[];
 }
 
 /** Service clients (Keycloak `azp`) allowed on /v1/internal/*. Comma-separated; default: the KYB and CRM APIs. */
@@ -28,12 +31,19 @@ export class InternalUsersController {
   constructor(
     private readonly ds: DataSource,
     private readonly invites: InviteService,
+    private readonly access: OrganisationAccessService,
   ) {}
 
   /**
+   * NOT used for membership: Core stores no members or roles. Each product keeps its own members and invitations and only
+   * uses this to make sure the invited person has a DocFlow (Keycloak) account and a Core user id.
+   *
    * Invite a person to DocFlow on behalf of a product (today: the CRM). Finds the Keycloak user by email; if there is none it
-   * creates one (no password) and Keycloak emails a 72-hour link to set a password and verify the email. An existing
-   * Keycloak user is left untouched. The reply never contains a link.
+   * creates one (no password) and Keycloak emails a 72-hour link to set a password. The email is verified with the code
+   * Keycloak asks for on the first sign-in. An existing Keycloak user is left untouched. The reply never contains a link.
+   *
+   * @deprecated Only the CRM uses this; it must move to the token-link flow (see CORE-GUIDE.md, "Invites"). Do not use it
+   * for new products.
    */
   @Post("invite")
   @HttpCode(200)
@@ -46,7 +56,8 @@ export class InternalUsersController {
   /**
    * The Core user behind a Keycloak `sub`, and the organisations they own. `user.id` is Core's users.id (not the sub);
    * services keep a copy of it under the same id. 404 when the person has no active Core profile yet.
-   * Only organisations created from the CALLER's product are returned: the product is the one whose api_client_id is the
+   * ALL organisations the person owns are returned (organisations are shared across products), each with the subscription
+   * status for the CALLER's product (none = not started there yet). The caller's product is the one whose api_client_id is the
    * token's azp. `?product=` is optional and must match it, else 403.
    */
   @Get("by-sub/:sub")
@@ -66,13 +77,10 @@ export class InternalUsersController {
     );
     if (!user) throw new NotFoundException("No active user for this subject");
 
-    const organisations = await this.ds.query(
-      `SELECT id, public_code AS "publicCode", name, true AS "isOwner"
-         FROM organisations
-        WHERE owner_user_id = $1 AND status <> 'closed' AND created_from_product = $2
-        ORDER BY created_at, id`,
-      [user.id, own.code],
-    );
+    const owned = await this.access.listOwned(user.id, own.code);
+    const organisations = owned.map((o) => ({
+      id: o.id, publicCode: o.publicCode, name: o.name, isOwner: true as const, subscriptionStatus: o.subscriptionStatus ?? ("none" as const),
+    }));
     return { user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName }, organisations };
   }
 }

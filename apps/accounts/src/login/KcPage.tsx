@@ -15,7 +15,7 @@ const LoginConfigTotp = lazy(() => import("./pages/LoginConfigTotp"));
 const LoginOtp = lazy(() => import("./pages/LoginOtp"));
 const LoginPageExpired = lazy(() => import("./pages/LoginPageExpired"));
 const LogoutConfirm = lazy(() => import("./pages/LogoutConfirm"));
-const LoginVerifyEmail = lazy(() => import("./pages/LoginVerifyEmail"));
+const LoginEmailOtp = lazy(() => import("./pages/LoginEmailOtp"));
 const ErrorPage = lazy(() => import("./pages/Error"));
 const InfoPage = lazy(() => import("./pages/Info"));
 
@@ -43,8 +43,9 @@ export default function KcPage(props: { kcContext: KcContext }) {
             return <LoginPageExpired kcContext={kcContext} i18n={i18n} />;
           case "logout-confirm.ftl":
             return <LogoutConfirm kcContext={kcContext} i18n={i18n} />;
-          case "login-verify-email.ftl":
-            return <LoginVerifyEmail kcContext={kcContext} i18n={i18n} />;
+          case "login-email-otp.ftl":
+            // Our required action VERIFY_EMAIL_OTP (the realm's built-in link-based "Verify email" is off).
+            return <LoginEmailOtp kcContext={kcContext} i18n={i18n} />;
           case "error.ftl":
             return <ErrorPage kcContext={kcContext} i18n={i18n} />;
           case "info.ftl":

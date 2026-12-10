@@ -86,11 +86,11 @@ describe("InviteService.invite", () => {
     assert.ok(!calls.some((c) => c.startsWith("create:")));
   });
 
-  it("new person: creates the account, emails UPDATE_PASSWORD + VERIFY_EMAIL for 72h, adds the Core row", async () => {
+  it("new person: creates the account, emails UPDATE_PASSWORD only (email code on first sign-in) for 72h, adds the Core row", async () => {
     const { svc, calls, inserted } = setup();
     assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: true });
     assert.equal(calls[1], `create:${JSON.stringify({ email: dto.email, firstName: "Sara", lastName: "Hassan" })}`);
-    assert.deepEqual(INVITE_ACTIONS, ["UPDATE_PASSWORD", "VERIFY_EMAIL"]);
+    assert.deepEqual(INVITE_ACTIONS, ["UPDATE_PASSWORD"]);
     assert.equal(INVITE_LIFESPAN_SECONDS, 259200);
     assert.equal(calls[2], `email:kc-new:${JSON.stringify({ actions: INVITE_ACTIONS, clientId: "crm-web", redirectUri: dto.redirectUri, lifespanSeconds: 259200 })}`);
     assert.deepEqual(inserted[0], ["kc-new", dto.email, false, "Sara", "Hassan"]);

@@ -1,7 +1,7 @@
-import { BillingSection } from "@/components/billing-details";
+import { SubscriptionsRenewals } from "@/components/purchase/after-purchase";
 
-export const metadata = { title: "Subscriptions | DocFlow Store" };
+export const metadata = { title: "Subscriptions | My DocFlow" };
 
 export default function Page() {
-  return <BillingSection section="subscriptions" />;
+  return <SubscriptionsRenewals />;
 }

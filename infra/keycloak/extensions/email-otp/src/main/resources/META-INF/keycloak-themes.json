@@ -1,0 +1,5 @@
+{
+  "themes": [
+    { "name": "docflow-email", "types": ["email"] }
+  ]
+}

@@ -88,7 +88,7 @@ function PlanCard({ plan, featured, onChoose }: { plan: Plan; featured: boolean;
           <span className="grid size-5 place-items-center rounded-full bg-accent text-accent-foreground">
             <Users className="size-3" aria-hidden />
           </span>
-          {plan.seatsIncluded} {plan.seatsIncluded === 1 ? "seat" : "seats"} included
+          {plan.maxUsers == null ? "Unlimited users" : `Up to ${plan.maxUsers} ${plan.maxUsers === 1 ? "user" : "users"}`}
         </li>
         {features.map(([k, v]) => (
           <li key={k} className="flex items-center gap-3">

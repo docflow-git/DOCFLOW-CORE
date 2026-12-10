@@ -1,17 +1,14 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@docflow/ui";
+import { listMyOrganisations, setDefaultOrganisation, type AccessStatus, type MyOrganisation } from "@/lib/account";
 import { DashboardPage } from "./dashboard-page";
 
-/* UI only: sample data until Core has customer endpoints for subscriptions, products and organisations. */
+/* Subscriptions and products: UI only, sample data until they use GET /v1/organisations/:id/subscriptions. My Organizations is real. */
 const SUBSCRIPTIONS = [
   { name: "Workspace", plan: "Standard, monthly", org: "Sample Trading L.L.C", price: "AED 150", renews: "13 Jan 2027", status: "Active", ok: true },
   { name: "KYB", plan: "Starter, monthly", org: "Sample Trading L.L.C", price: "AED 99", renews: "02 Jan 2027", status: "Trial ends in 5 days", ok: false },
-];
-const ORGANISATIONS = [
-  { name: "Sample Trading L.L.C", product: "Workspace", trn: "100000000000003", role: "Owner" },
-  { name: "Sample Trading L.L.C", product: "KYB", trn: "100000000000003", role: "Owner" },
 ];
 
 const badge = (ok: boolean) => cn("rounded-full px-3 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700");
@@ -39,51 +36,75 @@ export function SubscriptionsList() {
   );
 }
 
-export function ProductsPage() {
-  return (
-    <DashboardPage title="My Products">
-      <div className="grid gap-4 sm:grid-cols-2">
-        {SUBSCRIPTIONS.map((s) => (
-          <div key={s.name} className="rounded-2xl border border-border p-5">
-            <div className="flex items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-xl bg-brand-gradient text-base font-semibold text-white">{s.name[0]}</span>
-              <div className="flex-1">
-                <p className="m-0 font-semibold">{s.name}</p>
-                <p className="m-0 text-sm text-muted-foreground">{s.plan}</p>
-              </div>
-              <span className={badge(s.ok)}>{s.status}</span>
-            </div>
-            <p className="m-0 mt-4 text-sm text-muted-foreground">Organisation: {s.org}</p>
-            <button type="button" className={cn(outlineBtn, "mt-4")}>Open {s.name} <ExternalLink className="size-3.5" aria-hidden /></button>
-          </div>
-        ))}
-      </div>
-    </DashboardPage>
-  );
-}
+const STATUS_TEXT: Record<AccessStatus, string> = { active: "Active", trialing: "Trial", pending: "Payment needed", expired: "Expired", none: "Not started" };
 
+/** My Organizations: every organisation the user owns (shared by all products), with each product's status and the default. */
 export function OrganizationsPage() {
+  const [orgs, setOrgs] = useState<MyOrganisation[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  useEffect(() => {
+    listMyOrganisations().then(setOrgs, (e: Error) => setError(e.message));
+  }, []);
+
+  const makeDefault = async (id: string) => {
+    setSaving(id);
+    setError(null);
+    try {
+      const { defaultOrganisationId } = await setDefaultOrganisation(id);
+      setOrgs((list) => list?.map((o) => ({ ...o, isDefault: o.id === defaultOrganisationId })) ?? list);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not set the default organisation");
+    } finally {
+      setSaving(null);
+    }
+  };
+
   return (
     <DashboardPage title="My Organizations">
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border text-muted-foreground">
-              {["Organisation", "Product", "TRN", "Your role"].map((h) => <th key={h} className="py-2 pr-4 font-medium">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {ORGANISATIONS.map((o) => (
-              <tr key={o.product} className="border-b border-border last:border-0">
-                <td className="py-3 pr-4 font-medium">{o.name}</td>
-                <td className="py-3 pr-4">{o.product}</td>
-                <td className="py-3 pr-4">{o.trn}</td>
-                <td className="py-3">{o.role}</td>
+      {error && <p role="alert" className="m-0 mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {!orgs ? (
+        !error && <p className="m-0 text-sm text-muted-foreground">Loading…</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-muted-foreground">
+                {["Organisation", "Products", ""].map((h, i) => <th key={i} className="py-2 pr-4 font-medium">{h}</th>)}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {orgs.map((o) => (
+                <tr key={o.id} className="border-b border-border last:border-0">
+                  <td className="py-3 pr-4">
+                    <p className="m-0 font-medium">{o.name}</p>
+                    <p className="m-0 font-mono text-xs text-muted-foreground">{o.publicCode}</p>
+                  </td>
+                  <td className="py-3 pr-4">
+                    <div className="flex flex-wrap gap-1.5">
+                      {o.products.length === 0 && <span className="text-muted-foreground">No products yet</span>}
+                      {o.products.map((p) => (
+                        <span key={p.code} className={badge(p.status === "active" || p.status === "trialing")}>{p.name} · {STATUS_TEXT[p.status]}</span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="py-3 text-right">
+                    {o.isDefault ? (
+                      <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700">Default</span>
+                    ) : (
+                      <button type="button" className={outlineBtn} disabled={saving !== null} onClick={() => makeDefault(o.id)}>
+                        {saving === o.id ? "Saving…" : "Set as default"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <a href="/organisations/new" className={cn(outlineBtn, "mt-6")}>Create organisation</a>
     </DashboardPage>
   );
 }

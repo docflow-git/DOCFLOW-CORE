@@ -14,9 +14,10 @@ describe("admin organisations", () => {
     assert.equal(params[1], "%50\\%\\_off%");
     assert.equal(buildWhere({}).sql, "");
   });
-  it("filters a product by where the organisation was created or what it subscribes to, with one bound value", () => {
+  it("filters a product by organisations with a subscription to it, in any status, with one bound value", () => {
     const { sql, params } = buildWhere({ productCode: "workspace" });
-    assert.match(sql, /o\.created_from_product = \$1 OR EXISTS/);
+    assert.match(sql, /^WHERE EXISTS \(SELECT 1 FROM subscriptions s WHERE s\.org_id = o\.id AND s\.product_code = \$1\)$/);
+    assert.doesNotMatch(sql, /created_from_product|status/);
     assert.deepEqual(params, ["workspace"]);
   });
   it("maps a row and pages", async () => {

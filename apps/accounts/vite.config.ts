@@ -15,7 +15,9 @@ export default defineConfig({
       // Set as Keycloak container env vars (see infra/keycloak/env); read in the theme as kcContext.properties.*
       environmentVariables: [
         { name: "DOCFLOW_PRIVACY_URL", default: "https://docflow.ae/privacy" },
-        { name: "DOCFLOW_TERMS_URL", default: "https://docflow.ae/terms" }
+        { name: "DOCFLOW_TERMS_URL", default: "https://docflow.ae/terms" },
+        // "Back to website" on the login pages
+        { name: "DOCFLOW_WEBSITE_URL", default: "https://docflow.ae" }
       ]
     })
   ]

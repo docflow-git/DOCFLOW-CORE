@@ -45,7 +45,7 @@ export class PlansService {
       vatInclusive: p.vatInclusive,
       trialDays: p.trialDays,
       features: p.features,
-      seatsIncluded: p.seatsIncluded,
+      maxUsers: p.maxUsers,
     }));
   }
 

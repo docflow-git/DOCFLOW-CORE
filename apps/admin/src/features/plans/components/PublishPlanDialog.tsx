@@ -34,7 +34,7 @@ export function PublishPlanDialog({ plan, productName, onClose }: { plan: Plan; 
           <dt className="text-muted-foreground">Plan</dt><dd className="font-medium">{plan.name} <span className="font-normal text-muted-foreground">({plan.code})</span></dd>
           <dt className="text-muted-foreground">Price</dt>
           <dd className="font-medium">{Number(plan.priceAmount) === 0 ? 'Free' : `${money(plan.priceAmount, plan.currency)} ${intervalText(plan)}`}<span className="font-normal text-muted-foreground">{Number(plan.priceAmount) === 0 ? '' : plan.vatInclusive ? ' · incl. VAT' : ' · excl. VAT'}</span></dd>
-          <dt className="text-muted-foreground">Seats</dt><dd className="font-medium">{plan.seatsIncluded}</dd>
+          <dt className="text-muted-foreground">Max users</dt><dd className="font-medium">{plan.maxUsers ?? 'Unlimited'}</dd>
         </dl>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => void publish()} disabled={busy}>{busy ? 'Publishing…' : 'Publish plan'}</Button></DialogFooter>

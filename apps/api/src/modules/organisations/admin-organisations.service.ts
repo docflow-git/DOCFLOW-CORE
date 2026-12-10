@@ -24,7 +24,8 @@ export function toAdminView(r: OrganisationRow): AdminOrganisationView {
     suspendedAt: r.suspendedAt,
     subscriptions: { total: r.subscriptionsTotal, active: r.subscriptionsActive },
     products: r.products,
-    createdFrom: r.createdFrom,
+    firstProduct: r.firstProduct,
+    productCodes: r.productCodes ?? [],
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

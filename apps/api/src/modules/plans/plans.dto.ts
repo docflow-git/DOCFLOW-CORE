@@ -20,7 +20,8 @@ const editable = {
   vatInclusive: z.boolean(),
   trialDays: z.number().int().min(0).max(90).nullable(),
   features,
-  seatsIncluded: z.number().int().min(1).max(100000),
+  /** Seat limit (plans.seats_included). null = unlimited, otherwise at least 1. */
+  maxUsers: z.number().int().min(1, "Max users must be 1 or more (leave it empty for unlimited)").max(100000).nullable(),
   isPublic: z.boolean(),
   sortOrder: z.number().int().min(0).max(10000),
 };
@@ -36,7 +37,7 @@ export class CreatePlanDto extends ZodDto(
     vatInclusive: editable.vatInclusive.default(false),
     trialDays: editable.trialDays.default(null),
     features: editable.features.default({}),
-    seatsIncluded: editable.seatsIncluded.default(1),
+    maxUsers: editable.maxUsers.default(null),
     isPublic: editable.isPublic.default(true),
     sortOrder: editable.sortOrder.default(100),
   }),

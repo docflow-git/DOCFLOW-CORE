@@ -11,3 +11,7 @@ infra/keycloak/env/*.env
 .env.local
 .env.*.local
 
+
+# Keycloak provider jars (built by pnpm build:keycloak)
+infra/keycloak/providers/
+infra/keycloak/extensions/*/target/

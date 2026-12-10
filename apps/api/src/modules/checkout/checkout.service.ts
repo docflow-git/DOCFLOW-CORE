@@ -189,7 +189,13 @@ export class CheckoutService {
     return rows.length > 0;
   }
 
-  /** A live subscription blocks a new one, except one that never got paid: that is abandoned and replaced. */
+  /**
+   * A live subscription blocks a new one, except:
+   *  - one that never got paid (incomplete, including a Core "pending" row): abandoned and replaced
+   *  - a Core trial (trialing, no Stripe id): KEPT. The owner keeps their trial while this checkout is incomplete; the webhook
+   *    closes it in the same transaction that activates the paid subscription. An abandoned checkout leaves the trial alone.
+   *    The trial is not carried over to Stripe (hadSubscription counts it), so the payment is taken immediately.
+   */
   private async dropAbandoned(orgId: string, productCode: string) {
     const live = (await this.ds.query(
       `SELECT id, status, stripe_subscription_id FROM subscriptions
@@ -198,6 +204,7 @@ export class CheckoutService {
     )) as { id: string; status: string; stripe_subscription_id: string | null }[];
 
     for (const s of live) {
+      if (s.status === "trialing" && !s.stripe_subscription_id) continue; // Core trial: see above
       if (s.status !== "incomplete") {
         throw new ConflictException({ message: "This organisation already has a subscription to this product", code: "ALREADY_SUBSCRIBED" });
       }

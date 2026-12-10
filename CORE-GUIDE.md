@@ -45,7 +45,7 @@ Other DocFlow products run separately: KYB web 5174, CRM web 5179.
 
 ## 3. Keycloak
 
-Keycloak does one job: **login**. Passwords, sessions, email verification, reset links. It is configured as code
+Keycloak does one job: **login**. Passwords, sessions, email verification (a 6-digit code), reset links. It is configured as code
 in `infra/keycloak/realms/` and applied by keycloak-config-cli each time Docker starts, so every environment gets the same setup.
 
 ### Two realms
@@ -71,7 +71,30 @@ Every customer token gets an **audience mapper** for `core-api`. Without it the 
 
 ### Themes
 
-- **Login theme `docflow`**: Sign in, Create account, reset password, verify email. Built from `apps/accounts/src/login` with Keycloakify into a JAR in `apps/accounts/dist_keycloak`. Keycloak reads the JAR when it starts.
+- **Login theme `docflow`**: Sign in, Create account, reset password, email code. Built from `apps/accounts/src/login` with Keycloakify into a JAR. Keycloak reads the JAR when it starts.
+- **Email code extension** (`infra/keycloak/extensions/email-otp`, Java): required action `VERIFY_EMAIL_OTP`, the registration step `docflow-invite-email`, the daily cleanup of never-verified accounts, and the `docflow-email` email theme. `pnpm build:keycloak` builds it and the login theme into `infra/keycloak/providers` (mounted into Keycloak).
+
+### Sign-up and email verification
+
+- The customer registers themselves (Full name, Email, Password, Confirm password, Terms). The form posts straight to Keycloak; the password never goes through Core.
+- Keycloak then emails a **6-digit code** (10 minutes, 5 tries per code, a new code at most once a minute, at most 20 wrong codes per user per day). The code is entered on the next page; then the email is verified and the user goes back to the app's `redirect_uri`. No token is issued before that.
+- The realm's built-in link-based "Verify email" is **off** (with it on, Keycloak 26.8 discards the password typed on the form).
+- Accounts still unverified 24 hours after creation are deleted daily by Keycloak (72 hours for accounts created by the CRM invite below that have not set a password yet).
+
+### Invites (token-link flow)
+
+Products keep their own invitations. The product emails its own link; when the person opens it the product sends them to Keycloak with
+`login_hint=<invited email>` and `redirect_uri=https://<product>/invite/accept?token=…` (add `prompt=create` to open Create account directly).
+
+- Existing account: the sign-in page has the email filled in.
+- New account: Create account keeps the invited email (read-only) and the code page hides "Use a different email". After the code, the person lands on `redirect_uri`.
+- The product must still check on its server that the signed-in email (`email`, `email_verified` in the token) matches the invitation.
+- Wrong account signed in: the product sends the browser to the end-session endpoint with `id_token_hint` and `post_logout_redirect_uri=<the invite page>`. No confirmation page is shown when the ID token belongs to the current browser session.
+- Each product client allows `<app>/invite/accept*` as a redirect and post-logout URI (see `kyb-web` in `realm-docflow.json`).
+
+**`POST /v1/internal/users/invite` is deprecated.** It creates the Keycloak account for the product and emails a set-password link. Only the
+CRM still uses it (the contract is unchanged; it now asks only for `UPDATE_PASSWORD`, and the email code is asked on the first sign-in).
+**The CRM must move to the token-link flow above.** KYB and new products must not use it.
 - **Account theme `docflow-account`**: the My Account area (Profile, Security, Sessions). Lives in `infra/keycloak/themes/docflow-account`, built from `apps/accounts/src/account-app`. No restart needed after a rebuild.
 
 ### Dev users (local only, from `dev-seed/`)
@@ -109,17 +132,17 @@ Database changes are migrations in `apps/api/src/database/migrations`. The API u
 
 - **Website** (`apps/website`): public all-products page with sign in / sign up, footer and partner logos. After login it calls `/v1/me` so the user is saved in the Core database. The user menu links to My Account.
 - **Store** (`apps/store`): the product checkout and the customer's store area. Billing details, transaction history and refer-and-earn pages exist as **screens only**, with sample data and no backend yet.
-- **Admin** (`apps/admin`): staff dashboard for products, plans, organisations (with the product each was created from), users, subscriptions, transactions, staff and audit log.
+- **Admin** (`apps/admin`): staff dashboard for products, plans, organisations (with their first product and every product they subscribe to), users, subscriptions, transactions, staff and audit log.
 - **Accounts** (`apps/accounts`): not a normal website. It is the look of Keycloak's own pages. See `apps/accounts/README.md`.
 
 ## 6. A customer's journey
 
 1. **Visit** the website at `/all-products`; the product list comes from the public API.
-2. **Sign up**: the website sends the browser to Keycloak (`docflow` login theme). The customer verifies their email (Mailpit locally).
+2. **Sign up**: the website sends the browser to Keycloak (`docflow` login theme). The customer types the 6-digit code emailed to them (Mailpit locally).
 3. **Back on the website**, the app calls `GET /v1/me`; Core saves the user.
-4. **Create an organisation** in a product. Core records which product it was created from.
+4. **Create an organisation** (`/organisations/new?return=<product>` in My Dashboard). Organisations are shared across products; the product is started with `POST /v1/organisations/:id/products/:product/start` (a trial, or pending until checkout).
 5. **Buy a plan** in the store: Core creates a Stripe Checkout session, the customer pays, Stripe calls `POST /v1/stripe/webhook`, Core stores the subscription and transaction and emails a receipt.
-6. **Open the product**. The product asks Core `GET /v1/internal/entitlements` to see what the organisation bought.
+6. **Open the product**. The product asks Core `GET /v1/organisations/:id/access?product=` (or `GET /v1/internal/entitlements`, same query) to see what the organisation has.
 7. **Manage the account**: My Account (name, password, sessions) is served by Keycloak using the `docflow-account` theme.
 
 ## 7. Run it locally
@@ -128,7 +151,7 @@ Database changes are migrations in `apps/api/src/database/migrations`. The API u
 pnpm install
 
 # 1. Infrastructure
-pnpm --filter @docflow/accounts build-keycloak-theme   # needs JDK 17+ and Maven; once, and after theme changes
+pnpm build:keycloak                                    # login theme + email code extension; needs JDK 21 and Maven; once, and after changes
 pnpm keycloak:up                                       # Keycloak, database, Redis, Mailpit
 
 # 2. API
@@ -159,7 +182,7 @@ Use the `stripe listen` secret locally. The Dashboard secret is for the deployed
 
 | Symptom | Cause and fix |
 |---|---|
-| Login pages look old | The theme JAR is old. Stop Keycloak, rebuild the theme, start Keycloak |
+| Login pages look old | The jars are old. Stop Keycloak, `pnpm build:keycloak`, start Keycloak |
 | API returns 401 for a new web app | The Keycloak client has no `core-api` audience mapper |
 | `ERR_CONNECTION_REFUSED` on port 4101 | The API is not running or was not restarted after a change |
 | CORS error | App URL missing from `CORS_ORIGINS`; `.env.local` can override `.env` |

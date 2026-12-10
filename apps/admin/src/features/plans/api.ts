@@ -18,7 +18,8 @@ export interface Plan {
   vatInclusive: boolean;
   trialDays: number | null;
   features: Record<string, FeatureValue>;
-  seatsIncluded: number;
+  /** Seat limit; null = unlimited. */
+  maxUsers: number | null;
   status: PlanStatus;
   isPublic: boolean;
   sortOrder: number;
@@ -35,7 +36,8 @@ export interface PlanInput {
   vatInclusive: boolean;
   trialDays: number | null;
   features: Record<string, FeatureValue>;
-  seatsIncluded: number;
+  /** Seat limit; null = unlimited. */
+  maxUsers: number | null;
   isPublic: boolean;
   sortOrder: number;
 }
