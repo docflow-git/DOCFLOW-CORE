@@ -81,6 +81,56 @@ Dev users (from `dev-seed/`, local only):
 | docflow | member@acme.test | Member12345 | |
 | docflow-admin | super@docflow.test | SuperAdmin123! | `platform_admin`; email + password only |
 
+## Concurrent sessions (docflow realm)
+
+Checked against Keycloak 26.8.1. One account can be signed in on at most **2 browsers or devices at a time**. Signing in on a
+third one signs out the one that was **least recently active**. This stops one login being shared by several people. The admin
+realm (`docflow-admin`) has no limit.
+
+**Not the same as the plan's "Max users".** "Max users" (`plans.seats_included`) caps how many *different people* an organisation
+has; each product enforces it through Core's access endpoint. The session limit caps how many places *one person* is signed in.
+
+| Setting (realm-docflow.json) | Value | Why |
+|---|---|---|
+| `browserFlow` | `browser-with-session-limit` | Copy of the built-in `browser` flow + **User session count limiter** (`user-session-limits`), REQUIRED, last step of the forms (after password and OTP). |
+| `resetCredentialsFlow` | `reset-credentials-with-session-limit` | Copy of the built-in `reset credentials` flow + the same limiter, last. A password reset signs the user in, so it counts as a new session. |
+| `authenticatorConfig` `docflow-session-limit-browser` / `docflow-session-limit-reset` | `userRealmLimit` 2, `userClientLimit` 0 (off), `behavior` "Terminate oldest session" | See below. |
+| `frontchannelLogout` on `core-store`, `core-website`, `core-accounts`, `kyb-web`, `crm-web` | `false` | With it on, Keycloak only logs a client out through the browser and never calls its backchannel URL. A session the limiter ends is in another browser, so there is none. None of these clients has a front-channel URL, so nothing else changes. |
+| `backchannel.logout.url` on the same 5 clients | `$(env:…_BACKCHANNEL_LOGOUT_URL:-)` | Empty by default = Keycloak calls nothing. |
+| `backchannel.logout.session.required` | `true` | The logout token carries `sid`. |
+
+**Change the number:** `userRealmLimit` in **both** configs (`docflow-session-limit-browser` and `docflow-session-limit-reset`),
+then run keycloak-config-cli. `0` turns the limit off. `userClientLimit` would limit sessions per app instead (keep it below the
+realm limit); `behavior` "Deny new session" refuses the new sign-in and shows `errorMessage` instead (with "Terminate oldest
+session", `errorMessage` is not shown). Do not change it in the admin console: the next import puts the file's value back.
+
+What counts as a session:
+- A sign-in with a password (or a password reset) creates one. Moving between DocFlow products in the **same browser** uses the
+  SSO cookie, skips the limiter and adds nothing.
+- "Oldest" means least recently active (Keycloak sorts by last refresh), so a device in use is not the one signed out.
+- Sign-up does not run the limiter: a new account has no other session.
+- Remember-me sessions count like any other.
+
+**When the old device notices.** Keycloak ends the session at once, but the device keeps a valid access token until it expires
+(`accessTokenLifespan` 300 s = 5 minutes) and is signed out at its next token refresh (`invalid_grant: Session not active`). To
+cut that to zero, a product backend can take **backchannel logout**: when the limiter ends a session, Keycloak POSTs
+`logout_token=<JWT>` (form-encoded, no bearer token) to the client's `backchannel.logout.url`. The JWT is signed with the realm
+keys and has `iss` (realm URL), `aud` (the client id, e.g. `kyb-web`), `sid`, `sub`, `iat`, `exp`, `jti` and
+`events: {"http://schemas.openid.net/event/backchannel-logout": {}}`. Access tokens carry the same `sid`.
+
+| Client | Variable | Endpoint to build (not built yet) |
+|---|---|---|
+| `core-store`, `core-website`, `core-accounts` | `CORE_API_BACKCHANNEL_LOGOUT_URL` | Core API `POST /api/v1/auth/backchannel-logout` (one endpoint for the three clients) |
+| `kyb-web` | `KYB_API_BACKCHANNEL_LOGOUT_URL` | KYB API `POST …/auth/backchannel-logout` |
+| `crm-web` | `CRM_API_BACKCHANNEL_LOGOUT_URL` | CRM API `POST …/auth/backchannel-logout` |
+
+Each endpoint: public (no bearer), verify the logout token (signature with the realm JWKS, `iss`, `aud` is one of its clients, the
+event, `sid` present, no `nonce`), remember the `sid` as revoked for at least the access token lifetime (5 minutes plus clock
+skew), answer `200`; the auth guard then rejects any access token whose `sid` is revoked. Keycloak must be able to reach the URL
+(from Docker: `host.docker.internal`), and it calls it during the new sign-in, so keep it fast. Set the variable only once the
+endpoint is live: Keycloak logs "Some clients have not been logged out" if it fails, and the device is still signed out at its
+next refresh.
+
 ## Environment files
 
 All files are in `env/` and list the same keys.
@@ -106,6 +156,9 @@ All files are in `env/` and list the same keys.
 | `KYB_API_SECRET` | **yes, no default** | dev-kyb-api-secret | Azure Key Vault |
 | `CRM_API_SECRET` | **yes, no default** | dev-crm-api-secret | Azure Key Vault |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | no | mailpit / 1025 / no-reply@docflow.test | real mail provider / Key Vault |
+| `CORE_API_BACKCHANNEL_LOGOUT_URL` | no (empty = off) | empty | pipeline variable, once Core API has the endpoint ([Concurrent sessions](#concurrent-sessions-docflow-realm)) |
+| `KYB_API_BACKCHANNEL_LOGOUT_URL` | no (empty = off) | empty | pipeline variable, once the KYB API has the endpoint |
+| `CRM_API_BACKCHANNEL_LOGOUT_URL` | no (empty = off) | empty | pipeline variable, once the CRM API has the endpoint |
 
 A missing secret variable makes the import fail; it never falls back to a dev secret.
 

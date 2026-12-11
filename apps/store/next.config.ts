@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@docflow/ui"],
   // /api/* goes to the DocFlow API.
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${process.env.API_URL ?? "http://localhost:4101"}/api/:path*` }];
+    return [{ source: "/api/:path*", destination: `${process.env.API_URL ?? "http://localhost:4100"}/api/:path*` }];
   }
 };
 

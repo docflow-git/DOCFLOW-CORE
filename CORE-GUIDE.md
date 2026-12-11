@@ -21,7 +21,7 @@ Rule of thumb: **Keycloak says who you are. Core says what you bought. The produ
 
 | Folder | What it is | Port |
 |---|---|---|
-| `apps/api` | Core API (NestJS + PostgreSQL + Redis) | 4101 |
+| `apps/api` | Core API (NestJS + PostgreSQL + Redis) | 4100 |
 | `apps/admin` | Staff dashboard (Vite + React) | 5180 |
 | `apps/store` | Customer store and checkout (Next.js) | 3003 |
 | `apps/website` | Public website, all-products page (Next.js) | 3010 |
@@ -172,7 +172,7 @@ Copy each app's `.env.example` to `.env` (or `.env.local`) first. If the browser
 ### Stripe, locally
 
 ```bash
-stripe listen --forward-to localhost:4101/api/v1/stripe/webhook
+stripe listen --forward-to localhost:4100/api/v1/stripe/webhook
 stripe listen --print-secret      # put this value in STRIPE_WEBHOOK_SECRET
 ```
 
@@ -184,7 +184,7 @@ Use the `stripe listen` secret locally. The Dashboard secret is for the deployed
 |---|---|
 | Login pages look old | The jars are old. Stop Keycloak, `pnpm build:keycloak`, start Keycloak |
 | API returns 401 for a new web app | The Keycloak client has no `core-api` audience mapper |
-| `ERR_CONNECTION_REFUSED` on port 4101 | The API is not running or was not restarted after a change |
+| `ERR_CONNECTION_REFUSED` on port 4100 | The API is not running or was not restarted after a change |
 | CORS error | App URL missing from `CORS_ORIGINS`; `.env.local` can override `.env` |
 | Stripe webhook answers 400 | Wrong `STRIPE_WEBHOOK_SECRET` (see section 7) |
 | New user not in the database | The app never called `GET /v1/me` after login |

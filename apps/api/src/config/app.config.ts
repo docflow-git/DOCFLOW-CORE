@@ -5,7 +5,7 @@ export default registerAs("app", () => {
   return {
     env,
     isProduction: env === "production",
-    port: Number(process.env.PORT ?? 4101),
+    port: Number(process.env.PORT ?? 4100),
     globalPrefix: "api",
     bodyLimit: process.env.BODY_LIMIT ?? "1mb",
     corsOrigins: (process.env.CORS_ORIGINS ?? "http://localhost:3003,http://localhost:5182,http://localhost:5180,http://localhost:3010")

@@ -23,6 +23,8 @@
 "editUsernameAllowed": false,
   "emailTheme": "docflow-email",
   "registrationFlow": "docflow registration",
+  "browserFlow": "browser-with-session-limit",
+  "resetCredentialsFlow": "reset-credentials-with-session-limit",
   "requiredActions": [
     {
       "alias": "VERIFY_EMAIL",
@@ -97,6 +99,259 @@
           "userSetupAllowed": false
         }
       ]
+    },
+    {
+      "alias": "browser-with-session-limit",
+      "description": "Copy of the built-in browser flow plus the user session count limiter (DocFlow). An SSO cookie login does not run the limiter: only a real sign-in (forms) creates a new session.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-spnego",
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "identity-provider-redirector",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 25,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 26,
+          "userSetupAllowed": false,
+          "flowAlias": "browser-with-session-limit Organization"
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "flowAlias": "browser-with-session-limit forms"
+        }
+      ]
+    },
+    {
+      "alias": "browser-with-session-limit Organization",
+      "description": "Organization identity-first login (unused while organizations are disabled in this realm).",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "flowAlias": "browser-with-session-limit Conditional Organization"
+        }
+      ]
+    },
+    {
+      "alias": "browser-with-session-limit Conditional Organization",
+      "description": "Flow to determine if the organization identity-first login is to be used",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "organization",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "browser-with-session-limit forms",
+      "description": "Username, password, OTP, then the session limiter.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "flowAlias": "browser-with-session-limit Conditional 2FA"
+        },
+        {
+          "authenticator": "user-session-limits",
+          "authenticatorConfig": "docflow-session-limit-browser",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "browser-with-session-limit Conditional 2FA",
+      "description": "Flow to determine if any 2FA is required for the authentication",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "conditional-credential",
+          "authenticatorConfig": "docflow-browser-conditional-credential",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "webauthn-authenticator",
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 40,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-recovery-authn-code-form",
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 50,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "reset-credentials-with-session-limit",
+      "description": "Copy of the built-in reset credentials flow plus the user session count limiter (DocFlow): a password reset signs the user in, so it counts as a new session.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "reset-credentials-choose-user",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "reset-credential-email",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "reset-password",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 40,
+          "userSetupAllowed": false,
+          "flowAlias": "reset-credentials-with-session-limit Conditional OTP"
+        },
+        {
+          "authenticator": "user-session-limits",
+          "authenticatorConfig": "docflow-session-limit-reset",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 50,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "reset-credentials-with-session-limit Conditional OTP",
+      "description": "Flow to determine if the OTP should be reset or not. Set to REQUIRED to force.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "reset-otp",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "docflow-session-limit-browser",
+      "config": {
+        "userRealmLimit": "1",
+        "userClientLimit": "0",
+        "behavior": "Terminate oldest session",
+        "errorMessage": "Your account was signed in on another device."
+      }
+    },
+    {
+      "alias": "docflow-session-limit-reset",
+      "config": {
+        "userRealmLimit": "1",
+        "userClientLimit": "0",
+        "behavior": "Terminate oldest session",
+        "errorMessage": "Your account was signed in on another device."
+      }
+    },
+    {
+      "alias": "docflow-browser-conditional-credential",
+      "config": {
+        "credentials": "webauthn-passwordless"
+      }
     }
   ],
   "attributes": {
@@ -224,7 +479,7 @@
       "name": "DocFlow Core Store",
       "enabled": true,
       "publicClient": true,
-      "frontchannelLogout": true,
+      "frontchannelLogout": false,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
@@ -238,7 +493,10 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CORE_STORE_URL:-http://localhost:3003)/*"
+        "post.logout.redirect.uris": "$(env:CORE_STORE_URL:-http://localhost:3003)/*",
+        "backchannel.logout.url": "$(env:CORE_API_BACKCHANNEL_LOGOUT_URL:-)",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
@@ -259,7 +517,7 @@
       "name": "DocFlow Website",
       "enabled": true,
       "publicClient": true,
-      "frontchannelLogout": true,
+      "frontchannelLogout": false,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
@@ -273,7 +531,10 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
+        "post.logout.redirect.uris": "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*",
+        "backchannel.logout.url": "$(env:CORE_API_BACKCHANNEL_LOGOUT_URL:-)",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
@@ -296,7 +557,7 @@
       "publicClient": true,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
-      "frontchannelLogout": true,
+      "frontchannelLogout": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
@@ -308,7 +569,10 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)/*##$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*"
+        "post.logout.redirect.uris": "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)/*##$(env:CORE_WEBSITE_URL:-http://localhost:3010)/*",
+        "backchannel.logout.url": "$(env:CORE_API_BACKCHANNEL_LOGOUT_URL:-)",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
@@ -345,7 +609,7 @@
       "publicClient": true,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
-      "frontchannelLogout": true,
+      "frontchannelLogout": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
@@ -358,7 +622,10 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:KYB_WEB_URL:-http://localhost:5174)/*##$(env:KYB_WEB_URL:-http://localhost:5174)/invite/accept*"
+        "post.logout.redirect.uris": "$(env:KYB_WEB_URL:-http://localhost:5174)/*##$(env:KYB_WEB_URL:-http://localhost:5174)/invite/accept*",
+        "backchannel.logout.url": "$(env:KYB_API_BACKCHANNEL_LOGOUT_URL:-)",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
@@ -420,7 +687,7 @@
       "publicClient": true,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
-      "frontchannelLogout": true,
+      "frontchannelLogout": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
@@ -434,7 +701,10 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CRM_WEB_URL:-http://localhost:5179)/*##$(env:CRM_WEB_DOCKER_URL:-http://localhost:8088)/*"
+        "post.logout.redirect.uris": "$(env:CRM_WEB_URL:-http://localhost:5179)/*##$(env:CRM_WEB_DOCKER_URL:-http://localhost:8088)/*",
+        "backchannel.logout.url": "$(env:CRM_API_BACKCHANNEL_LOGOUT_URL:-)",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
