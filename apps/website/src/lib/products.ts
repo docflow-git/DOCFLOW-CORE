@@ -9,7 +9,7 @@ export type PublicProduct = {
   defaultTrialDays: number;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4101/api";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4100/api";
 
 /** Public endpoint, no token. Responses are wrapped as { data, meta } by the API. */
 export async function fetchProducts(signal?: AbortSignal): Promise<PublicProduct[]> {

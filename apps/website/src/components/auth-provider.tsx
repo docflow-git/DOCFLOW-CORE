@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (authenticated && client.token) {
           // First call after login creates the customer's profile row in the Core database (GET /v1/me syncs it).
-          const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4101/api";
+          const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4100/api";
           fetch(`${api}/v1/me`, { headers: { Authorization: `Bearer ${client.token}` } }).catch(() => {});
         }
         if (!cancelled) {

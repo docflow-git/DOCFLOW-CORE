@@ -8,6 +8,6 @@ export default defineConfig({
   server: {
     port: 5180,
     strictPort: true,
-    proxy: { '/api': { target: 'http://localhost:4101' } },
+    proxy: { '/api': { target: 'http://localhost:4100' } },
   },
 });

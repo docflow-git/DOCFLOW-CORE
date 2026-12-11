@@ -5,14 +5,14 @@
 //   pnpm test:keycloak-e2e
 //
 // Needs: docker compose stack up (Keycloak 8080, Mailpit 8026) with the providers built (pnpm build:keycloak) and the
-// realm applied (pnpm keycloak:config); Core API on 4101 for case 1. Every account it creates is deleted at the end.
+// realm applied (pnpm keycloak:config); Core API on 4100 for case 1. Every account it creates is deleted at the end.
 // Env overrides: KC_URL, MAILPIT_URL, CORE_API_URL, KC_ADMIN_USER, KC_ADMIN_PASSWORD.
 import { createHash, randomBytes } from "node:crypto";
 
 const KC = process.env.KC_URL ?? "http://localhost:8080";
 const REALM = "docflow";
 const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8026";
-const API = process.env.CORE_API_URL ?? "http://localhost:4101/api";
+const API = process.env.CORE_API_URL ?? "http://localhost:4100/api";
 const WEBSITE_REDIRECT = "http://localhost:3010/";
 const RUN = Date.now().toString(36);
 const INVITE_URL = `http://localhost:5174/invite/accept?token=e2e-${RUN}`;
