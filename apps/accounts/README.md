@@ -114,7 +114,7 @@ Automated: `pnpm test:keycloak-e2e` runs sign-up, wrong code, invite, sign-out-a
 
 ## Notes
 
-- **Footer links** of the login pages come from the Keycloak env vars `DOCFLOW_PRIVACY_URL` and `DOCFLOW_TERMS_URL` (defaults: https://docflow.ae/privacy and /terms).
+- **Footer links** of the login pages come from the Keycloak env vars `DOCFLOW_PRIVACY_URL` and `DOCFLOW_TERMS_URL` (defaults: https://www.docflow.ae/privacy-policy and /terms-conditions).
 - **Terms checkbox**: required in the form and enforced by Keycloak (`registration-terms-and-conditions` in the `docflow registration` flow).
 - **Message overrides**: keys in `i18n.ts` that share a name with a Keycloak message (for example `invalidUserMessage`) replace it.
 - **Fonts and icons** are bundled (nothing is loaded from a CDN).
