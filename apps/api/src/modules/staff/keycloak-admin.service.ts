@@ -136,6 +136,12 @@ export class KeycloakAdminService {
     await this.ok(await this.call(`/users/${userId}/execute-actions-email?${q}`, { method: "PUT", body: JSON.stringify(o.actions) }), "send the invitation email");
   }
 
+  /** True once the person has set a password. An invited account has none until they use the emailed link. */
+  async hasPassword(userId: string): Promise<boolean> {
+    const res = await this.ok(await this.call(`/users/${userId}/credentials`), "read credentials");
+    return ((await res.json()) as { type?: string }[]).some((c) => c.type === "password");
+  }
+
   async deleteUser(userId: string): Promise<void> {
     const res = await this.call(`/users/${userId}`, { method: "DELETE" });
     if (res.status === 404) return;
