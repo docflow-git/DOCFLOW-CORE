@@ -56,8 +56,8 @@ const COLUMNS: { title: string; className: string; links: [label: string, href: 
 ];
 
 const LEGAL: [label: string, href: string][] = [
-  ["Privacy Policy", "https://docflow.ae/privacy"],
-  ["Terms & Conditions", "https://docflow.ae/terms"]
+  ["Privacy Policy", "https://www.docflow.ae/privacy-policy"],
+  ["Terms & Conditions", "https://www.docflow.ae/terms-conditions"]
 ];
 
 const link = "rounded text-[#66677D] no-underline outline-none hover:text-[#271F36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
