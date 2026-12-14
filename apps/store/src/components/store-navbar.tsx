@@ -27,11 +27,11 @@ const STORE_DETAILS: MenuEntry[] = [
 
 /** The pages on docflow.ae are the same ones the footer links to, except Help Document and Refund Policy: confirm those two URLs. */
 const HELP: MenuEntry[] = [
-  { label: "Help Document", href: "https://docflow.ae/help", external: true },
+  { label: "Help Document", href: "https://www.docflow.ae/faqs", external: true },
   "separator",
-  { label: "Privacy Policy", href: "https://docflow.ae/privacy", external: true },
+  { label: "Privacy Policy", href: "https://www.docflow.ae/privacy-policy", external: true },
   { label: "Security Policy", href: "https://docflow.ae/security", external: true },
-  { label: "Terms of Service", href: "https://docflow.ae/terms", external: true },
+  { label: "Terms of Service", href: "https://www.docflow.ae/terms-conditions", external: true },
   { label: "Refund Policy", href: "https://docflow.ae/refund", external: true },
   "separator",
   { label: "Write to Us", href: "mailto:support@docflow.ae" },
