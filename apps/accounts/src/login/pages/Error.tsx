@@ -5,7 +5,7 @@ import type { PageProps } from "./types";
 
 export default function Error(props: PageProps<"error.ftl">) {
   const { kcContext, i18n } = props;
-  const { message, url, realm } = kcContext;
+  const { message, url, realm, client } = kcContext;
   const { msgStr } = i18n;
 
   return (
@@ -21,7 +21,9 @@ export default function Error(props: PageProps<"error.ftl">) {
           <CircleAlert className="h-6 w-6" aria-hidden="true" />
         </div>
         <p id="df-message" role="alert" className="text-sm" dangerouslySetInnerHTML={{ __html: kcSanitize(message.summary) }} />
-        <a href={url.loginUrl} id="back-to-login" className="inline-flex min-h-11 items-center text-sm font-medium">
+        {/* The app's home page starts a fresh sign-in in any browser. url.loginUrl only works in the browser that started
+            the flow: from an email link opened elsewhere (Gmail on a phone) it fails with "Cookie not found". */}
+        <a href={client?.baseUrl || url.loginUrl} id="back-to-login" className="inline-flex min-h-11 items-center text-sm font-medium">
           {msgStr("backToSignIn")}
         </a>
       </div>
