@@ -67,13 +67,24 @@ export class InviteService {
 
     let kcUser: KcUser | undefined = await this.kc.findByEmail(dto.email);
     let isNew = false;
+    let emailed = false;
+    const sendLink = (id: string) =>
+      this.kc.executeActionsEmail(id, { actions: INVITE_ACTIONS, clientId: product.keycloakClientId!, redirectUri: dto.redirectUri, lifespanSeconds: INVITE_LIFESPAN_SECONDS });
+
+    if (kcUser && !(await this.kc.hasPassword(kcUser.id))) {
+      // Invited before (by any product) but never finished: the old link may have expired, so send a fresh one.
+      // Keycloak's own data is not changed, and nothing is undone if the email fails: the account was already there.
+      await sendLink(kcUser.id);
+      emailed = true;
+    }
 
     if (!kcUser) {
       const id = await this.kc.createCustomerUser({ email: dto.email, firstName: dto.firstName, lastName: dto.lastName });
       if (id) {
         isNew = true;
         try {
-          await this.kc.executeActionsEmail(id, { actions: INVITE_ACTIONS, clientId: product.keycloakClientId, redirectUri: dto.redirectUri, lifespanSeconds: INVITE_LIFESPAN_SECONDS });
+          await sendLink(id);
+          emailed = true;
         } catch (e) {
           // Without the email nobody can ever set a password, and a retry would find the account and send nothing. Undo.
           await this.kc.deleteUser(id).catch((err) => this.log.error(`could not undo user ${id}: ${err}`));
@@ -87,7 +98,7 @@ export class InviteService {
       }
     }
 
-    return { userId: await this.upsertCoreUser(kcUser, dto), isNew };
+    return { userId: await this.upsertCoreUser(kcUser, dto), isNew, emailed };
   }
 
   /**
