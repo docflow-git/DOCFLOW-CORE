@@ -44,8 +44,12 @@ const stored = (() => {
     return null;
   }
 })();
-/** Where "Back to DocFlow" goes. */
-export const WEBSITE_URL = env.referrerUrl || stored?.url || import.meta.env.VITE_WEBSITE_URL || "http://localhost:3010/all-products";
+/** Where "Back to DocFlow" goes. Production builds must set VITE_WEBSITE_URL (deploy/Dockerfile does). */
+export const WEBSITE_URL =
+  env.referrerUrl ||
+  stored?.url ||
+  import.meta.env.VITE_WEBSITE_URL ||
+  (import.meta.env.DEV ? "http://localhost:3010/all-products" : "/");
 
 let initPromise: Promise<boolean> | undefined;
 /** Safe to call twice (React StrictMode). Sends the visitor to the DocFlow login if they have no session. */
