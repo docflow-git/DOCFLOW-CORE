@@ -34,7 +34,7 @@ function extractIds(event: Stripe.Event): { customerId: string | null; subscript
 @Injectable()
 export class StripeWebhookService {
   private readonly log = new Logger("StripeWebhook");
-  private readonly isProduction: boolean;
+  private readonly rejectTestEvents: boolean;
 
   constructor(
     private readonly ds: DataSource,
@@ -46,7 +46,11 @@ export class StripeWebhookService {
     private readonly transactions: TransactionRecorderService,
     private readonly receipts: StripeReceiptService,
   ) {
-    this.isProduction = config.get<boolean>("app.isProduction") === true;
+    // Production only takes live events, unless STRIPE_ACCEPT_TEST_EVENTS=true: for testing production with Stripe test
+    // keys. Turn it off (and use live keys) before real customers pay.
+    const acceptTest = String(config.get("STRIPE_ACCEPT_TEST_EVENTS") ?? "").toLowerCase() === "true";
+    this.rejectTestEvents = config.get<boolean>("app.isProduction") === true && !acceptTest;
+    if (acceptTest && config.get<boolean>("app.isProduction") === true) this.log.warn("STRIPE_ACCEPT_TEST_EVENTS is on: Stripe test events are accepted in production");
   }
 
   async handle(rawBody: Buffer, signature: string) {
@@ -58,7 +62,7 @@ export class StripeWebhookService {
     } catch {
       throw new BadRequestException("Invalid Stripe signature");
     }
-    if (this.isProduction && !event.livemode) throw new BadRequestException("Test events are not accepted in production");
+    if (this.rejectTestEvents && !event.livemode) throw new BadRequestException("Test events are not accepted in production");
 
     const { customerId, subscriptionId } = extractIds(event);
     const inserted = await this.ds.query(
