@@ -118,6 +118,26 @@ export class StaffService {
     return { sentAt: now.toISOString() };
   }
 
+  /**
+   * Resets a staff member's MFA: removes their TOTP credentials, adds CONFIGURE_TOTP (they set up a new authenticator at
+   * their next login) and ends their sessions. Only for people who hold a staff role (never the core-admin-api service
+   * account or any other realm user), never on yourself. Recorded as staff.mfa_reset with the reason.
+   */
+  async resetMfa(actor: AuthUser, userId: string, reason: string): Promise<{ removedCredentials: number; sessionsEnded: true }> {
+    if (userId === actor.id) {
+      throw new ForbiddenException({ message: "You cannot reset your own MFA. Ask another platform admin.", code: "MFA_RESET_SELF" });
+    }
+    const user = await this.kc.getUser(userId);
+    const roles = user ? await this.kc.realmRoles(userId) : [];
+    if (!user || !roles.some((r) => (STAFF_ROLES as readonly string[]).includes(r))) throw new NotFoundException("Staff member not found");
+
+    const removedCredentials = await this.kc.removeOtpCredentials(userId);
+    await this.kc.addRequiredAction(userId, "CONFIGURE_TOTP");
+    await this.kc.logoutUser(userId);
+    await this.audit(actor, "staff.mfa_reset", userId, {}, { email: user.email ?? null, reason, removedCredentials });
+    return { removedCredentials, sessionsEnded: true };
+  }
+
   /** Revokes a pending invitation or removes an active staff member (deletes their admin login). */
   async remove(actor: AuthUser, userId: string): Promise<void> {
     if (userId === actor.id) throw new ForbiddenException("You cannot remove yourself");

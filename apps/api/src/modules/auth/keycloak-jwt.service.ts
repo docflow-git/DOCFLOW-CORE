@@ -6,7 +6,7 @@ import type { AuthRealm } from "./auth.types";
 
 type Jwks = ReturnType<typeof createRemoteJWKSet>;
 
-/** Verifies Keycloak access tokens from either realm (signature, issuer, expiry, audience). */
+/** Verifies Keycloak access tokens from either realm (signature, algorithm, issuer, expiry, audience, token type). */
 @Injectable()
 export class KeycloakJwtService {
   private readonly log = new Logger("Auth");
@@ -18,6 +18,11 @@ export class KeycloakJwtService {
       jwks: createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`)),
     });
     this.realms = { customer: build(cfg.customer.issuer), admin: build(cfg.admin.issuer) };
+  }
+
+  /** Staff MFA policy, read by JwtAuthGuard for /admin/* routes. */
+  get staffMfa(): { enforced: boolean; requiredAcr: string } {
+    return this.cfg.staffMfa;
   }
 
   async verify(token: string): Promise<{ realm: AuthRealm; payload: JWTPayload & Record<string, any> }> {
@@ -34,7 +39,10 @@ export class KeycloakJwtService {
 
     try {
       const { issuer, jwks } = this.realms[realm];
-      const { payload } = await jwtVerify(token, jwks, { issuer, audience: this.cfg.audience });
+      // Keycloak signs with RS256 only. Pinning it refuses any other algorithm outright (audit A6).
+      const { payload } = await jwtVerify(token, jwks, { issuer, audience: this.cfg.audience, algorithms: ["RS256"] });
+      // Only access tokens: Keycloak marks them typ "Bearer"; ID tokens ("ID") and refresh tokens ("Refresh") are refused.
+      if (payload.typ !== "Bearer") throw Object.assign(new Error(`token typ is ${JSON.stringify(payload.typ)}, not "Bearer"`), { code: "ERR_TOKEN_TYPE" });
       return { realm, payload };
     } catch (e) {
       // The client only sees a generic 401; the real reason (audience, issuer, expiry, JWKS unreachable) goes to the log.
