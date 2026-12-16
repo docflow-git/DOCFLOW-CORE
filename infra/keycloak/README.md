@@ -5,7 +5,7 @@ Two realms, configured as code with [keycloak-config-cli](https://github.com/ado
 | File | Realm | Purpose |
 |---|---|---|
 | `realms/realm-docflow.json` | `docflow` | Customers and the KYB product. One login, SSO across products. |
-| `realms/realm-docflow-admin.json` | `docflow-admin` | DocFlow staff only (Core Admin). Separate so a customer can never get `platform_admin`; stricter password rules. Login is email + password only (no OTP/MFA). |
+| `realms/realm-docflow-admin.json` | `docflow-admin` | DocFlow staff only (Core Admin). Separate so a customer can never get `platform_admin`; stricter password rules. Login is email + password + **TOTP code, always** ([Staff MFA](#staff-mfa-docflow-admin-realm)). |
 
 Keycloak = login only. Company roles (owner/admin/member) live in the Core database; product roles (maker, checker, …) live in each product. The `docflow` realm has no realm roles.
 
@@ -39,7 +39,7 @@ After editing a realm file, re-apply with `pnpm keycloak:config` (`docker compos
 
 ## Sign-up and the email code (docflow realm)
 
-Checked against Keycloak 26.8.1.
+Checked against Keycloak 26.8.2 (`pnpm test:keycloak-e2e`, 8/8).
 
 | Setting (realm-docflow.json) | Value | Why |
 |---|---|---|
@@ -79,11 +79,92 @@ Dev users (from `dev-seed/`, local only):
 |---|---|---|---|
 | docflow | owner@acme.test | Owner12345 | |
 | docflow | member@acme.test | Member12345 | |
-| docflow-admin | super@docflow.test | SuperAdmin123! | `platform_admin`; email + password only |
+| docflow-admin | super@docflow.test | SuperAdmin123! | `platform_admin`; sets up TOTP at the first login (any authenticator app) |
+
+## Staff MFA (docflow-admin realm)
+
+Every staff login needs the password **and** a TOTP code from an authenticator app. Customers (`docflow` realm) are not affected.
+
+| Setting (realm-docflow-admin.json) | Value | Why |
+|---|---|---|
+| `browserFlow` | `staff-browser` | Cookie, or: password (level 1) then **OTP Form, REQUIRED** (level 2). A staff member without TOTP is made to set it up during that login. |
+| `attributes.acr.loa.map` | `{"pwd":1,"mfa":2}` | Tokens carry `acr: "mfa"` only after the OTP step. Core checks it (`STAFF_MFA_ENFORCED`, `STAFF_REQUIRED_ACR`). |
+| `core-admin` `minimum.acr.value` / `default.acr.values` | `mfa` | Keycloak never issues a `core-admin` token below level 2, even if the app does not ask for it. |
+| `otpPolicy*` | TOTP, HmacSHA1, 6 digits, 30 s, look-ahead 1, codes not reusable | Set explicitly (they were empty before). SHA1 is the only algorithm every authenticator app supports. |
+| `CONFIGURE_TOTP` | enabled, `defaultAction: true` | Every new staff user has to set up TOTP. Staff invites also ask for it (Core: `STAFF_INVITE_ACTIONS`). |
+| `resetPasswordAllowed` | `false` | No "Forgot password?": a mailbox alone must not be enough. A lost password or phone goes to a platform_admin (below). |
+| `default-roles-docflow-admin`, `defaultOptionalClientScopes`, `core-admin` `optionalClientScopes` | no `offline_access` | No offline (30-day) tokens for staff. |
+| `core-admin` redirect URIs | exact: `${CORE_ADMIN_URL}/`, post-logout `${CORE_ADMIN_URL}` | No wildcards. The admin app keeps deep links across the login itself. |
+
+Staff invitations expire after **72 hours** (`STAFF_INVITE_TTL_SECONDS`, Core API).
+
+### Lost phone or password
+
+A **platform_admin** resets another staff member, never themselves:
+
+`POST /v1/admin/staff/:id/reset-mfa` with `{ "reason": "…" }` (10–500 characters). It removes the person's TOTP, makes them set up a
+new one at their next login (`CONFIGURE_TOTP`) and ends all their sessions. Audit log: `staff.mfa_reset`, with the reason.
+Confirm who is asking through a second channel (video call, in person) before resetting. A forgotten password: remove the staff
+member and invite them again (a new 72-hour link).
+
+### Break-glass account
+
+One `platform_admin` account, `breakglass@docflow.ae`, for when no platform_admin can sign in (staging and production only, never dev).
+
+- Create it by hand in the `docflow-admin` realm (not in a realm file): set a 32+ character password, sign in once, set up TOTP.
+- Store **two separate** Azure Key Vault secrets: `keycloak-breakglass-password` and `keycloak-breakglass-totp-secret` (the base32 secret
+  shown during TOTP setup, "Unable to scan?"). Different people hold read access to each, so one person alone cannot use it.
+- Using it: read both secrets, sign in, fix the problem, write in the incident ticket why. Afterwards rotate both: reset its password, and
+  remove and set up its TOTP again; update both secrets.
+- Every use is visible: the event listener `docflow-breakglass-alert` (email code extension, enabled in the realm's
+  `eventsListeners`) logs each login and failed login of `DOCFLOW_BREAKGLASS_USERNAMES` at WARN with the marker `BREAK-GLASS`
+  and emails `DOCFLOW_SECURITY_ALERT_EMAIL` through the realm SMTP: every successful login, failed ones at most once per
+  5 minutes per account (so hammering the username cannot flood the inbox). Also put a log alert rule on `BREAK-GLASS` (Azure
+  Monitor), in case email is down. Repeated failures lock the account for a while (brute-force protection, `failureFactor` 3);
+  it unlocks by itself.
+
+### Rollout and rollback
+
+1. Apply the realm (keycloak-config-cli). Staff set up TOTP at their next login; Keycloak forces it.
+2. When every staff member has set it up, set `STAFF_MFA_ENFORCED=true` on Core API.
+3. Locked out: set `STAFF_MFA_ENFORCED=false` (Core API, no deploy); one person locked out: another platform_admin uses reset-mfa;
+   nobody can sign in: break-glass account; the flow itself is broken: set `browserFlow` back to `browser` in the realm file and re-run
+   keycloak-config-cli (with the master-realm admin), or change it in the console.
+
+## Events and audit (both realms)
+
+| Setting | Value | Why |
+|---|---|---|
+| `eventsEnabled` | `true` | Logins, failed logins, code exchanges, logouts are stored (Keycloak's default set of event types). |
+| `eventsExpiration` | `7776000` (90 days) | Long enough for an incident review, short enough for personal data (IP addresses). |
+| `adminEventsEnabled` / `adminEventsDetailsEnabled` | `true` / `true` | Every admin change (role grants, user edits, credential resets) with what changed. Secrets are not included. |
+| `attributes.adminEventsExpiration` | `31536000` (365 days) | Admin changes are rare and needed for audits. |
+| `eventsListeners` | `jboss-logging` (+ `docflow-breakglass-alert` in docflow-admin) | Events also go to the log; the alert listener is described under [Break-glass account](#break-glass-account). |
+| `admin-cli` `directAccessGrantsEnabled` | `false` | No password grant in either realm: tokens only come from the login pages (where the email code and TOTP are). config-cli and scripts use `admin-cli` of the **master** realm, which is not affected. |
+
+### Admin REST API audience (Keycloak 26.8.2+)
+
+Since 26.8.2 the admin REST API only accepts tokens with the `kc-admin-api` scope (audience check, CVE-2026-19688; upgrade
+notes: `changes-26_8_2.adoc`). The upgrade gives it to `admin-cli` and `security-admin-console` only. Our service clients that
+call the admin API have it as a default scope in the realm files: `core-admin-api` (docflow-admin) and `core-api` (docflow).
+Without it they get `401`. Any new client that calls the admin API needs it too (`pnpm keycloak:security-check` fails otherwise).
+Do not turn the check off (`--spi-admin--audience-check-enabled=false`).
+
+**Upgrade order:** upgrade Keycloak to 26.8.2 first, then run keycloak-config-cli right away. The realm files name the
+`kc-admin-api` scope, which only exists from 26.8.2, so import them only after the upgrade. Between the two steps Core's staff
+management and customer invites fail with 502; Core gets a new service token on the first `401`, so it works again as soon as
+the import is done.
+
+## Master realm admin console
+
+The master realm (`/admin/master/console/`, `/realms/master/…`) manages Keycloak itself. On **staging and production it must not be
+reachable from the internet**: allow it only from the internal network or VPN (Azure Front Door / proxy rule on `/admin` and
+`/realms/master`). Only `/realms/docflow` and `/realms/docflow-admin` (login pages, tokens, keys) and `/resources` are public.
+`pnpm keycloak:security-check` with `KC_URL` warns when the master console answers from where it runs.
 
 ## Concurrent sessions (docflow realm)
 
-Checked against Keycloak 26.8.1. One account can be signed in on at most **2 browsers or devices at a time**. Signing in on a
+Checked against Keycloak 26.8.1 (not re-checked on 26.8.2). One account can be signed in on at most **2 browsers or devices at a time**. Signing in on a
 third one signs out the one that was **least recently active**. This stops one login being shared by several people. The admin
 realm (`docflow-admin`) has no limit.
 
@@ -182,7 +263,7 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 - Core API accepts tokens with `aud = core-api` (`/v1`, `/internal`).
 - KYB API accepts tokens with `aud = kyb-api` (`kyb-web` tokens carry both `core-api` and `kyb-api`).
 - CRM API accepts tokens with `aud = crm-api` (`crm-web` tokens carry both `core-api` and `crm-api`).
-- `/admin` accepts only `docflow-admin` realm tokens (`platform_admin` or `support`).
+- `/admin` accepts only `docflow-admin` realm tokens (`platform_admin` or `support`), and with `STAFF_MFA_ENFORCED=true` only tokens with `acr = mfa` (else `403 MFA_REQUIRED`).
 - `/webhooks/stripe` is verified by the Stripe signature, not Keycloak.
 
 ## Staging

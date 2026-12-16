@@ -64,7 +64,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
+    image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev
     env_file:
       - ./keycloak/env/local.env
@@ -93,6 +93,8 @@ services:
         condition: service_healthy
 
   keycloak-config:
+    # No keycloak-config-cli build for 26.8.2 exists (newest: 6.6.0-26.8.1). The admin REST API does not change within a
+    # patch release; this tag was tested against the 26.8.2 server. Move to 6.6.0-26.8.2 if adorsys publishes it.
     image: adorsys/keycloak-config-cli:6.6.0-26.8.1
     depends_on:
       keycloak:

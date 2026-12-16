@@ -6,22 +6,47 @@
   "sslRequired": "$(env:KC_SSL_REQUIRED:-external)",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "duplicateEmailsAllowed": false,
   "bruteForceProtected": true,
   "failureFactor": 3,
   "passwordPolicy": "length(14) and upperCase(1) and digits(1) and specialChars(1) and notUsername",
   "accessTokenLifespan": 300,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "eventsListeners": [
+    "jboss-logging",
+    "docflow-breakglass-alert"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
   "ssoSessionIdleTimeout": 900,
   "ssoSessionMaxLifespan": 28800,
   "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyInitialCounter": 0,
+  "otpPolicyCodeReusable": false,
+  "attributes": {
+    "acr.loa.map": "{\"pwd\":1,\"mfa\":2}",
+    "adminEventsExpiration": "31536000"
+  },
+  "browserFlow": "staff-browser",
+  "defaultOptionalClientScopes": [
+    "address",
+    "phone",
+    "microprofile-jwt",
+    "organization"
+  ],
   "requiredActions": [
     {
       "alias": "CONFIGURE_TOTP",
       "name": "Configure OTP",
       "providerId": "CONFIGURE_TOTP",
       "enabled": true,
-      "defaultAction": false,
+      "defaultAction": true,
       "priority": 10
     }
   ],
@@ -34,8 +59,24 @@
       {
         "name": "support",
         "description": "Read-only: organisations, subscriptions, product summaries"
+      },
+      {
+        "name": "default-roles-docflow-admin",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "client": {
+            "account": [
+              "view-profile",
+              "manage-account"
+            ]
+          }
+        }
       }
     ]
+  },
+  "defaultRole": {
+    "name": "default-roles-docflow-admin"
   },
   "clients": [
     {
@@ -49,15 +90,26 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "$(env:CORE_ADMIN_URL:-http://localhost:5180)/*"
+        "$(env:CORE_ADMIN_URL:-http://localhost:5180)/"
       ],
       "webOrigins": [
         "$(env:CORE_ADMIN_URL:-http://localhost:5180)"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "$(env:CORE_ADMIN_URL:-http://localhost:5180)/*"
+        "post.logout.redirect.uris": "$(env:CORE_ADMIN_URL:-http://localhost:5180)",
+        "minimum.acr.value": "mfa",
+        "default.acr.values": "mfa"
       },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [],
       "protocolMappers": [
         {
           "name": "core-api-audience",
@@ -83,7 +135,124 @@
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["web-origins", "service_account", "acr", "profile", "roles", "basic", "email", "kc-admin-api"]
+    },
+    {
+      "clientId": "admin-cli",
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "staff-browser",
+      "description": "Staff login: password, then a TOTP code, always (level of authentication 2 = acr \"mfa\").",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "flowAlias": "staff-browser forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "staff-browser forms",
+      "description": "Password (level 1), then TOTP (level 2).",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "flowAlias": "staff-browser level 1 password",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "flowAlias": "staff-browser level 2 otp",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "staff-browser level 1 password",
+      "description": "Level 1: email + password.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorConfig": "staff-loa-1",
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "staff-browser level 2 otp",
+      "description": "Level 2: TOTP code. A staff member without TOTP is made to set it up (CONFIGURE_TOTP).",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorConfig": "staff-loa-2",
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "staff-loa-1",
+      "config": {
+        "loa-condition-level": "1",
+        "loa-max-age": "36000"
+      }
+    },
+    {
+      "alias": "staff-loa-2",
+      "config": {
+        "loa-condition-level": "2",
+        "loa-max-age": "36000"
+      }
     }
   ],
   "internationalizationEnabled": false,
