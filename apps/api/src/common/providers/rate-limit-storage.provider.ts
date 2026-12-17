@@ -19,8 +19,7 @@ export const rateLimitStorageProvider: Provider = {
       // Its own connection (owned and closed by the storage service); not the app's prefixed REDIS_CLIENT.
       return new ThrottlerStorageRedisService(cfg.redisUrl);
     }
-    logger.log("Rate limiting enabled, store=memory (single instance only, counters reset on restart)");
-    if (process.env.NODE_ENV === "production") logger.warn("In-memory rate limiting in production: use RATE_LIMIT_STORE=redis");
+    logger.log("Rate limiting enabled, store=memory (single instance only, counters reset on restart; production requires redis)");
     return new ThrottlerStorageService();
   },
 };

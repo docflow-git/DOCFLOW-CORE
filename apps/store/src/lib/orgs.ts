@@ -1,53 +1,94 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { listMyOrganisations } from "./account";
+import { useEffect, useSyncExternalStore } from "react";
+import { listMyOrganisations, type MyOrganisation, type OrgRole } from "./account";
 import { updateCart, useCart } from "./cart";
 
 export interface OrgOption {
+  id: string;
   name: string;
-  /** Second line in the switcher, e.g. "TRN 100123456700003 · Owner". */
+  publicCode: string;
+  /** The signed-in user's role in this organisation. */
+  role: OrgRole;
+  isDefault: boolean;
+  products: MyOrganisation["products"];
+  /** Second line in the switcher, e.g. "ORG-7K3Q9P · Owner". */
   detail: string;
 }
 
-/** Design sample, shown until the API answers (or if it fails). */
-const SAMPLE_ORGS: OrgOption[] = [
-  { name: "Sample Trading L.L.C", detail: "TRN 100123456700003 · Owner" },
-  { name: "Sample Holdings L.L.C", detail: "TRN 100987654300003 · Admin" },
-  { name: "Sample Retail FZ-LLC", detail: "TRN not added · Billing" },
-];
+/** MVP: Owner and Member only (an "admin" left in the database reads as Member). */
+export const ROLE_LABEL: Record<OrgRole, string> = { owner: "Owner", admin: "Member", member: "Member" };
+const ALL_ROLES: OrgRole[] = ["owner", "admin", "member"];
 
-let loaded: Promise<OrgOption[]> | undefined;
-const loadOrgs = () =>
-  (loaded ??= listMyOrganisations()
-    .then((orgs) => (orgs.length > 0 ? orgs.map((o) => ({ name: o.name, detail: `${o.publicCode} · Owner` })) : SAMPLE_ORGS))
-    .catch(() => SAMPLE_ORGS));
+type State = { status: "loading" | "ready" | "error"; orgs: OrgOption[]; error?: string };
 
-/** The organizations the user can buy for (loaded once per page load). */
-export function useOrganisations(): OrgOption[] {
-  const [orgs, setOrgs] = useState<OrgOption[]>(SAMPLE_ORGS);
+/* One shared list per page load: the header, the access check and the pages all read the same request. No sample data:
+   when the API fails, the state is "error" and the UI says so. */
+let state: State = { status: "loading", orgs: [] };
+let pending: Promise<OrgOption[]> | undefined;
+const listeners = new Set<() => void>();
+const set = (next: State) => {
+  state = next;
+  listeners.forEach((l) => l());
+};
+
+const toOption = (o: MyOrganisation): OrgOption => {
+  const role = o.role ?? "owner";
+  return { id: o.id, name: o.name, publicCode: o.publicCode, role, isDefault: o.isDefault, products: o.products, detail: `${o.publicCode} · ${ROLE_LABEL[role]}` };
+};
+
+/** Every organisation the user belongs to (owner, admin or member), once per page load; `refresh` loads it again. */
+export function loadOrganisations(refresh = false): Promise<OrgOption[]> {
+  if (refresh || !pending) {
+    if (refresh || state.status === "error") set({ status: "loading", orgs: state.orgs });
+    pending = listMyOrganisations(ALL_ROLES)
+      .then((list) => {
+        const orgs = list.map(toOption);
+        set({ status: "ready", orgs });
+        return orgs;
+      })
+      .catch((e) => {
+        pending = undefined;
+        set({ status: "error", orgs: [], error: e instanceof Error ? e.message : "Could not load your organizations" });
+        throw e;
+      });
+  }
+  return pending;
+}
+
+/** { status, orgs, error, reload }. Starts loading on first use. */
+export function useOrganisations() {
+  const s = useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => state,
+    () => state,
+  );
   useEffect(() => {
-    let alive = true;
-    void loadOrgs().then((o) => alive && setOrgs(o));
-    return () => {
-      alive = false;
-    };
+    if (!pending) void loadOrganisations().catch(() => undefined);
   }, []);
-  return orgs;
+  return { ...s, reload: () => void loadOrganisations(true).catch(() => undefined) };
 }
 
-/** The organization selected in the header. Products, cart, billing and invoices follow it. */
-export function useSelectedOrg(): string {
+/**
+ * The organization selected in the header (by id): the one saved in the cart, else the default, else the first. Products,
+ * cart, billing, invoices and members follow it. null while loading, on error, or when the user belongs to none.
+ */
+export function useCurrentOrg(): OrgOption | null {
   const cart = useCart();
-  const orgs = useOrganisations();
-  const name = orgs.some((o) => o.name === cart.org) ? cart.org : orgs[0].name;
+  const { orgs } = useOrganisations();
+  const current = orgs.find((o) => o.id === cart.orgId) ?? orgs.find((o) => o.isDefault) ?? orgs[0] ?? null;
   useEffect(() => {
-    if (cart.org !== name) updateCart((c) => ({ ...c, org: name }));
-  }, [cart.org, name]);
-  return name;
+    if (current && (cart.orgId !== current.id || cart.org !== current.name)) updateCart((c) => ({ ...c, orgId: current.id, org: current.name }));
+  }, [cart.orgId, cart.org, current]);
+  return current;
 }
 
-export const selectOrg = (name: string) => updateCart((c) => ({ ...c, org: name }));
+/** The selected organization's name ("" until known), for pages that only show it. */
+export function useSelectedOrg(): string {
+  return useCurrentOrg()?.name ?? "";
+}
+
+export const selectOrg = (org: { id: string; name: string }) => updateCart((c) => ({ ...c, orgId: org.id, org: org.name }));
 
 /** "Sample Trading L.L.C" -> "ST". */
 export const orgInitials = (name: string) =>

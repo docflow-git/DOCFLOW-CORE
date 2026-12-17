@@ -2,7 +2,10 @@ import { Injectable } from "@nestjs/common";
 import type Stripe from "stripe";
 import type { EntityManager } from "typeorm";
 import { firstRow } from "../../common/utils/db";
+import { accessStatus, isLiveAccess } from "../access/access-status";
+import { ownerGetsProduct } from "../members/member-store";
 import { writeOutboxEvent } from "../outbox/outbox-writer";
+import type { SubscriptionStatus } from "../subscriptions/subscription.entity";
 
 export type SyncOutcome = "processed" | "ignored";
 
@@ -81,6 +84,12 @@ export class SubscriptionSyncService {
         ],
       ),
     );
+
+    // The subscription is live now (paid, past_due grace, or a trial): the owner gets the product. Does nothing when they have
+    // it already. A cancellation changes no membership: access is controlled by entitlements.
+    if (isLiveAccess(accessStatus(sub.status as SubscriptionStatus, updated?.trial_end ?? null))) {
+      await ownerGetsProduct(m, row.org_id, row.product_code, { type: source.actor, id: source.id });
+    }
 
     if (row.status !== sub.status) {
       const action = live(sub.status) && !live(row.status) ? "subscription.activated" : sub.status === "canceled" ? "subscription.canceled" : "subscription.updated";

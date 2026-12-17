@@ -34,10 +34,14 @@ export class OrganisationsService {
     return this.ds.query(`SELECT ${COLUMNS} FROM organisations WHERE owner_user_id = $1 AND status <> 'closed' ORDER BY created_at ASC`, [profile.id]);
   }
 
-  /** GET /v1/me/organisations?product=kyb: every organisation the caller owns, with each product's status, and which one is the default. */
-  async listMineWithProducts(auth: AuthUser, product?: string): Promise<(OwnedOrganisation & { isDefault: boolean })[]> {
+  /**
+   * GET /v1/me/organisations?product=kyb: every organisation the caller owns, with each product's status, and which one is the default.
+   * With ?role=owner,admin,member (My DocFlow): the organisations where the caller is an active member with one of those roles,
+   * each with `role`. Products (KYB, Workspace) call it without `role` and get exactly the owned list, as before.
+   */
+  async listMineWithProducts(auth: AuthUser, product?: string, roles?: ("owner" | "admin" | "member")[]): Promise<(OwnedOrganisation & { isDefault: boolean; role?: string })[]> {
     const profile = await this.profileOf(auth);
-    const orgs = await this.access.listOwned(profile.id, product);
+    const orgs = roles?.length ? await this.access.listByMembership(profile.id, roles, product) : await this.access.listOwned(profile.id, product);
     return orgs.map((o) => ({ ...o, isDefault: o.id === profile.defaultOrganisationId }));
   }
 
@@ -92,6 +96,8 @@ export class OrganisationsService {
           `INSERT INTO organisation_owner_history (org_id, from_user_id, to_user_id, changed_by, reason) VALUES ($1,NULL,$2,$2,'created')`,
           [org.id, profile.id],
         );
+        // The owner's member row is created by the database (trigger trg_org_owner_member, audit C1). It has no products yet:
+        // the owner gets each one, with member.added, when its subscription goes live (startProduct / Stripe).
         await m.query(
           `INSERT INTO audit_log (actor_type, actor_id, actor_email, org_id, action, target_type, target_id, changes, metadata)
            VALUES ('user', $1, $2, $3::uuid, 'organisation.created', 'organisation', $4::text, $5::jsonb, $6::jsonb)`,

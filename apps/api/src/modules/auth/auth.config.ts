@@ -9,5 +9,14 @@ export default registerAs("auth", () => {
     audience: process.env.KEYCLOAK_AUDIENCE ?? "core-api",
     customer: { realm: customerRealm, issuer: `${baseUrl}/realms/${customerRealm}` },
     admin: { realm: adminRealm, issuer: `${baseUrl}/realms/${adminRealm}` },
+    /**
+     * Staff MFA. When enforced, /admin/* only accepts docflow-admin tokens whose `acr` is `requiredAcr`: the
+     * staff-browser flow issues acr "mfa" only after the TOTP step (acr.loa.map {"pwd":1,"mfa":2}). Off until every
+     * staff member has set up TOTP (see infra/keycloak/README.md, "Staff MFA").
+     */
+    staffMfa: {
+      enforced: process.env.STAFF_MFA_ENFORCED === "true",
+      requiredAcr: process.env.STAFF_REQUIRED_ACR?.trim() || "mfa",
+    },
   };
 });

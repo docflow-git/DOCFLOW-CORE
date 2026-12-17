@@ -19,6 +19,6 @@ import { UsersService } from "./users.service";
     // A second KeycloakAdminService, for the customer realm (docflow) as the core-api service account. The staff one stays on docflow-admin.
     { provide: CUSTOMER_KEYCLOAK, inject: [keycloakCustomerConfig.KEY], useFactory: (cfg: ConfigType<typeof keycloakCustomerConfig>) => new KeycloakAdminService(cfg) },
   ],
-  exports: [TypeOrmModule, UsersService],
+  exports: [TypeOrmModule, UsersService, CUSTOMER_KEYCLOAK],
 })
 export class UsersModule {}

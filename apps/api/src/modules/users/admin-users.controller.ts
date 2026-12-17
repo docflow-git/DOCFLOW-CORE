@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query } from "@nestjs/common";
+import { BadRequestException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { Pagination, type PaginationQuery } from "../../common/decorators/pagination.decorator";
 
@@ -11,6 +11,16 @@ export interface AdminUserRow {
   lastLoginAt: string | null;
   createdAt: string;
   organisations: { publicCode: string; name: string }[];
+}
+
+/** One organisation a customer belongs to, with their membership (GET /v1/admin/users/:id). */
+export interface AdminUserMembership {
+  organisation: { id: string; publicCode: string; name: string; status: string };
+  role: "owner" | "admin" | "member";
+  status: "active" | "deactivated" | "removed";
+  products: string[];
+  joinedAt: string;
+  removedAt: string | null;
 }
 
 /** /v1/admin/users: customers, newest first. docflow-admin tokens only (platform_admin or support). */
@@ -40,5 +50,26 @@ export class AdminUsersController {
       [like, p.limit, p.offset],
     );
     return { items, page: p.page, limit: p.limit, total, totalPages: Math.max(1, Math.ceil(total / p.limit)) };
+  }
+
+  /** GET /v1/admin/users/:id: one customer and every organisation they belong to (any role or status), newest first. */
+  @Get(":id")
+  async get(@Param("id", new ParseUUIDPipe()) id: string) {
+    const [user]: AdminUserRow[] = await this.ds.query(
+      `SELECT u.id, u.email, NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), '') AS name,
+              u.status, u.email_verified AS "emailVerified", u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt"
+         FROM users u WHERE u.id = $1`,
+      [id],
+    );
+    if (!user) throw new NotFoundException("User not found");
+    const memberships: AdminUserMembership[] = await this.ds.query(
+      `SELECT json_build_object('id', o.id, 'publicCode', o.public_code, 'name', o.name, 'status', o.status) AS organisation,
+              m.role, m.status, m.products, m.joined_at AS "joinedAt", m.removed_at AS "removedAt"
+         FROM organisation_members m JOIN organisations o ON o.id = m.org_id
+        WHERE m.user_id = $1
+        ORDER BY (m.status = 'removed'), CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.joined_at DESC`,
+      [id],
+    );
+    return { ...user, memberships };
   }
 }

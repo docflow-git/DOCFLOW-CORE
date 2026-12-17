@@ -19,3 +19,18 @@ export function listUsers({ q = '', page = 1, limit = 20 }: { q?: string; page?:
   if (q.trim()) params.set('q', q.trim());
   return apiRequest<UsersPage>(`/api/v1/admin/users?${params}`);
 }
+
+/** One organisation the user belongs to (any role, any status). */
+export interface UserMembership {
+  organisation: { id: string; publicCode: string; name: string; status: string };
+  role: 'owner' | 'admin' | 'member';
+  status: 'active' | 'deactivated' | 'removed';
+  products: string[];
+  joinedAt: string;
+  removedAt: string | null;
+}
+
+export type AdminUserDetail = Omit<AdminUser, 'organisations'> & { memberships: UserMembership[] };
+
+/** GET /api/v1/admin/users/:id: the user and every organisation they belong to. */
+export const getUser = (id: string) => apiRequest<AdminUserDetail>(`/api/v1/admin/users/${id}`);

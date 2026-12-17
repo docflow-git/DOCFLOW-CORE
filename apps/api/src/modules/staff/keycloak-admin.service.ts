@@ -25,6 +25,12 @@ export interface KcUser {
   requiredActions?: string[];
 }
 
+/**
+ * What a new staff member must do before their first token: set a password, fill in their name, and set up TOTP
+ * (staff MFA: the staff-browser flow also forces TOTP at login, this makes it part of the invitation itself).
+ */
+export const STAFF_INVITE_ACTIONS = ["UPDATE_PASSWORD", "UPDATE_PROFILE", "CONFIGURE_TOTP"];
+
 /** Thin client for the Keycloak admin REST API of one realm (docflow-admin by default), using a service account. */
 @Injectable()
 export class KeycloakAdminService {
@@ -48,14 +54,21 @@ export class KeycloakAdminService {
     return this.token.value;
   }
 
-  private async call(path: string, init: RequestInit = {}): Promise<Response> {
+  private async call(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set("authorization", `Bearer ${await this.accessToken()}`);
     if (init.body) headers.set("content-type", "application/json");
-    return fetch(`${this.adminBase}${path}`, { ...init, headers }).catch((e) => {
+    const res = await fetch(`${this.adminBase}${path}`, { ...init, headers }).catch((e) => {
       this.log.error(`${init.method ?? "GET"} ${path} failed: ${e}`);
       throw new BadGatewayException("Identity provider unreachable");
     });
+    // A cached token Keycloak no longer accepts (realm or client changed, e.g. the kc-admin-api scope added for the
+    // 26.8.2 admin audience check, keys rotated): get a new one and try once more instead of failing for up to 5 minutes.
+    if (res.status === 401 && !retried) {
+      this.token = undefined;
+      return this.call(path, init, true);
+    }
+    return res;
   }
 
   private async ok(res: Response, what: string): Promise<Response> {
@@ -84,7 +97,7 @@ export class KeycloakAdminService {
   async createStaffUser(email: string): Promise<string> {
     const res = await this.call(`/users`, {
       method: "POST",
-      body: JSON.stringify({ username: email, email, enabled: true, emailVerified: false, requiredActions: ["UPDATE_PASSWORD", "UPDATE_PROFILE"] }),
+      body: JSON.stringify({ username: email, email, enabled: true, emailVerified: false, requiredActions: STAFF_INVITE_ACTIONS }),
     });
     await this.ok(res, "create user");
     const id = res.headers.get("location")?.split("/").pop();
@@ -109,7 +122,7 @@ export class KeycloakAdminService {
       lifespan: String(this.cfg.inviteLifespanSeconds),
     });
     await this.ok(
-      await this.call(`/users/${userId}/execute-actions-email?${q}`, { method: "PUT", body: JSON.stringify(["UPDATE_PASSWORD", "UPDATE_PROFILE"]) }),
+      await this.call(`/users/${userId}/execute-actions-email?${q}`, { method: "PUT", body: JSON.stringify(STAFF_INVITE_ACTIONS) }),
       "send the invitation email",
     );
   }
@@ -146,5 +159,35 @@ export class KeycloakAdminService {
     const res = await this.call(`/users/${userId}`, { method: "DELETE" });
     if (res.status === 404) return;
     await this.ok(res, "delete user");
+  }
+
+  /** Realm role names of one user (not composites). */
+  async realmRoles(userId: string): Promise<string[]> {
+    const res = await this.ok(await this.call(`/users/${userId}/role-mappings/realm`), "load the user's roles");
+    return ((await res.json()) as { name: string }[]).map((r) => r.name);
+  }
+
+  /** Removes every TOTP credential of the user. Returns how many were removed. */
+  async removeOtpCredentials(userId: string): Promise<number> {
+    const res = await this.ok(await this.call(`/users/${userId}/credentials`), "load the user's credentials");
+    const otp = ((await res.json()) as { id: string; type: string }[]).filter((c) => c.type === "otp");
+    for (const c of otp) {
+      const del = await this.call(`/users/${userId}/credentials/${c.id}`, { method: "DELETE" });
+      if (del.status !== 404) await this.ok(del, "remove the authenticator");
+    }
+    return otp.length;
+  }
+
+  /** Adds a required action (e.g. CONFIGURE_TOTP) to the user, keeping the ones they already have. */
+  async addRequiredAction(userId: string, action: string): Promise<void> {
+    const user = await this.getUser(userId);
+    if (!user) throw new BadGatewayException("Identity provider lost the user");
+    const requiredActions = [...new Set([...(user.requiredActions ?? []), action])];
+    await this.ok(await this.call(`/users/${userId}`, { method: "PUT", body: JSON.stringify({ requiredActions }) }), "update the user's required actions");
+  }
+
+  /** Ends every session of the user (their refresh tokens stop working; access tokens expire within 5 minutes). */
+  async logoutUser(userId: string): Promise<void> {
+    await this.ok(await this.call(`/users/${userId}/logout`, { method: "POST" }), "sign the user out");
   }
 }

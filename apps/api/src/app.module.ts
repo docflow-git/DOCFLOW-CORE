@@ -26,6 +26,7 @@ import { StaffModule } from './modules/staff/staff.module';
 import { UsersModule } from './modules/users/users.module';
 import { OrganisationsModule } from './modules/organisations/organisations.module';
 import { EmailOutboxModule } from './modules/email-outbox/email-outbox.module';
+import { MembersModule } from './modules/members/members.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { EmailOutboxModule } from './modules/email-outbox/email-outbox.module';
     HealthModule,
     UsersModule,
     OrganisationsModule,
+    MembersModule,
     AuthModule,
     StorageModule,
     StaffModule,

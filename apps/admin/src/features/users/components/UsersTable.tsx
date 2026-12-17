@@ -6,7 +6,7 @@ export const dateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleStr
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 const statusVariant = { active: 'success', disabled: 'warning', deleted: 'danger' } as const;
 
-export function UsersTable({ rows, compact }: { rows: AdminUser[]; compact?: boolean }) {
+export function UsersTable({ rows, compact, onView }: { rows: AdminUser[]; compact?: boolean; onView?: (u: AdminUser) => void }) {
   return (
     <Table>
       <THead><Tr className="hover:bg-transparent">
@@ -14,7 +14,7 @@ export function UsersTable({ rows, compact }: { rows: AdminUser[]; compact?: boo
       </Tr></THead>
       <TBody>
         {rows.map((u) => (
-          <Tr key={u.id}>
+          <Tr key={u.id} className={onView ? 'cursor-pointer' : ''} onClick={() => onView?.(u)}>
             <Td className="pl-6">
               <div className="flex items-center gap-3">
                 <Avatar name={u.name ?? u.email} />

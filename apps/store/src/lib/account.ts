@@ -15,6 +15,8 @@ export interface Me {
   email?: string;
 }
 
+export type OrgRole = "owner" | "admin" | "member";
+
 export interface MyOrganisation {
   id: string;
   publicCode: string;
@@ -22,25 +24,28 @@ export interface MyOrganisation {
   status: string;
   isDefault: boolean;
   products: { code: string; name: string; status: AccessStatus; endsAt: string | null }[];
+  /** Only when listed with ?role=: the caller's role in this organisation. */
+  role?: OrgRole;
 }
 
 export interface PublicProduct { code: string; name: string; appUrl: string; status: string }
 
-/** The API's error message, so the page can show it. */
+/** The API's error message, so the page can show it. `body` has the extra fields some errors carry (limit, used, version...). */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly body: Record<string, unknown> = {}) {
     super(message);
   }
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await authFetch(`/api/v1${path}`, init);
+  if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(body?.message ?? `Request failed (${res.status})`, res.status, body?.code ?? body?.error?.code);
+  if (!res.ok) throw new ApiError(body?.message ?? `Request failed (${res.status})`, res.status, body?.code ?? body?.error?.code, body ?? {});
   return body?.data as T;
 }
 
-const json = (method: string, data: unknown, headers: Record<string, string> = {}): RequestInit => ({
+export const json = (method: string, data: unknown, headers: Record<string, string> = {}): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json", ...headers },
   body: JSON.stringify(data),
@@ -53,7 +58,12 @@ export function fetchMe(refresh = false): Promise<Me> {
   return mePromise;
 }
 
-export const listMyOrganisations = () => call<MyOrganisation[]>("/me/organisations");
+/**
+ * GET /v1/me/organisations. Without `roles`: the organisations the caller owns (as before). With roles (My DocFlow uses
+ * owner, admin and member): every organisation the caller belongs to with one of those roles, each with `role`.
+ */
+export const listMyOrganisations = (roles?: OrgRole[]) =>
+  call<MyOrganisation[]>(`/me/organisations${roles?.length ? `?role=${roles.join(",")}` : ""}`);
 
 export const setDefaultOrganisation = (organisationId: string | null) =>
   call<{ defaultOrganisationId: string | null }>("/me/default-organisation", json("PATCH", { organisationId }));

@@ -313,7 +313,9 @@ await test("6. an unverified user can't get a token", async () => {
     body: new URLSearchParams({ grant_type: "password", client_id: "admin-cli", username: addr, password: PASSWORD, scope: "openid" })
   });
   const body = await grant.json();
-  check(grant.status === 400 && body.error === "invalid_grant" && !body.access_token, `password grant refused: ${body.error} "${body.error_description}"`, body);
+  // unauthorized_client: admin-cli has the password grant disabled in the realm file (the normal case now);
+  // invalid_grant: the grant is allowed but refused because the email is not verified. Either way: no token.
+  check(grant.status === 400 && ["unauthorized_client", "invalid_grant"].includes(body.error) && !body.access_token, `password grant refused: ${body.error} "${body.error_description}"`, body);
   check((await userByEmail(addr)).emailVerified === false, "user is still unverified");
 });
 

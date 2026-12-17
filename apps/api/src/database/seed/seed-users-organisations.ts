@@ -163,6 +163,7 @@ class Keycloak {
             `INSERT INTO organisation_owner_history (org_id, from_user_id, to_user_id, changed_by, reason) VALUES ($1,NULL,$2,$2,'created')`,
             [row.id, ownerId],
           );
+          // The owner's member row comes from the database trigger trg_org_owner_member (products: startProduct below).
           console.log(`  + organisation "${o.name}" (${row.public_code})`);
           return row;
         });

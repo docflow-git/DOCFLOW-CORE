@@ -4,31 +4,33 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Building2, Check, ChevronDown, CreditCard, FileText, Gift, HelpCircle, LayoutGrid, LogOut, Menu, Package, Plus, Receipt, Search, Settings, ShoppingCart, User, Users, X, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, ChevronDown, CreditCard, FileText, Gift, HelpCircle, LayoutGrid, LogOut, Menu, Package, Plus, Receipt, RotateCw, Search, Settings, ShoppingCart, User, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { getKeycloak } from "@/lib/keycloak";
 import { cartCount, useCart } from "@/lib/cart";
-import { orgInitials, selectOrg, useOrganisations, useSelectedOrg } from "@/lib/orgs";
+import { orgInitials, selectOrg, useCurrentOrg, useOrganisations } from "@/lib/orgs";
 import dashboardLogo from "@/assets/My_DocFlow.png";
 
-type NavItem = { label: string; icon: LucideIcon; href?: string };
+/** `ownerOnly`: hidden unless the user owns the selected organization (UX only: the API refuses non-owners either way). */
+type NavItem = { label: string; icon: LucideIcon; href?: string; ownerOnly?: boolean };
 const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Main",
     items: [
       { label: "Overview", href: "/", icon: LayoutGrid },
-      { label: "My Products", href: "/products", icon: Package },
-      { label: "My Organizations", href: "/organizations", icon: Building2 },
+      { label: "My Products", href: "/products", icon: Package, ownerOnly: true },
+      { label: "My Organizations", href: "/organizations", icon: Building2, ownerOnly: true },
+      { label: "Members", href: "/members", icon: UsersRound },
     ],
   },
   {
     title: "Billing & Rewards",
     items: [
-      { label: "Subscriptions", href: "/subscriptions", icon: CreditCard },
-      { label: "Transactions", href: "/transaction-history", icon: Receipt },
-      { label: "Invoices", href: "/invoices", icon: FileText },
-      { label: "Cashback & Rewards", href: "/rewards", icon: Gift },
-      { label: "Referral Program", href: "/refer-and-earn", icon: Users },
+      { label: "Subscriptions", href: "/subscriptions", icon: CreditCard, ownerOnly: true },
+      { label: "Transactions", href: "/transaction-history", icon: Receipt, ownerOnly: true },
+      { label: "Invoices", href: "/invoices", icon: FileText, ownerOnly: true },
+      { label: "Cashback & Rewards", href: "/rewards", icon: Gift, ownerOnly: true },
+      { label: "Referral Program", href: "/refer-and-earn", icon: Users, ownerOnly: true },
     ],
   },
   {
@@ -44,8 +46,15 @@ const NAV: { title: string; items: NavItem[] }[] = [
 const itemClass = (active: boolean) =>
   cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-white/20 text-white" : "text-white/90 hover:bg-white/10 hover:text-white");
 
+/** The navigation for the user's role in the selected organization: owners see everything; admins and members see
+ * Overview, Members and Account (billing, products and organizations are the owner's). */
+export function navFor(role: "owner" | "admin" | "member" | undefined) {
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.ownerOnly || role === "owner") })).filter((g) => g.items.length > 0);
+}
+
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const nav = navFor(useCurrentOrg()?.role);
   return (
     <div className="flex h-full flex-col bg-brand text-white">
       <div className="flex h-20 items-center px-6">
@@ -54,7 +63,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
       </div>
       <nav aria-label="Dashboard" className="flex-1 overflow-y-auto px-3 pb-3">
-        {NAV.map((group, gi) => (
+        {nav.map((group, gi) => (
           <div key={group.title} className={cn("py-3", gi > 0 && "border-t border-white/10")}>
             <p className="m-0 px-3 pb-2 text-xs font-bold uppercase tracking-wider text-white">{group.title}</p>
             <div className="flex flex-col gap-1">
@@ -85,8 +94,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Organization switcher in the top bar: products, subscriptions, billing and invoices follow the selected organization. */
 function OrgSwitcher() {
-  const orgs = useOrganisations();
-  const selected = useSelectedOrg();
+  const { orgs, status, reload } = useOrganisations();
+  const current = useCurrentOrg();
+  const selected = current?.name ?? (status === "loading" ? "Loading…" : status === "error" ? "Not loaded" : "No organization");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -117,23 +127,32 @@ function OrgSwitcher() {
       {open && (
         <div className="absolute left-0 top-full z-50 mt-2 w-80 rounded-2xl border border-border bg-white p-2 shadow-card">
           <p className="m-0 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Your organizations</p>
+          {status === "error" ? (
+            <div role="alert" className="mx-2 my-1 rounded-xl border border-destructive-border bg-destructive-soft px-3 py-2 text-sm text-destructive">
+              <p className="m-0">We could not load your organizations.</p>
+              <button type="button" onClick={reload} className="mt-1 inline-flex items-center gap-1 text-sm font-medium underline"><RotateCw className="size-3.5" aria-hidden /> Try again</button>
+            </div>
+          ) : status === "loading" && !orgs.length ? (
+            <p role="status" className="m-0 px-2 py-2 text-sm text-muted-foreground">Loading…</p>
+          ) : (
           <ul role="listbox" aria-label="Your organizations" className="m-0 list-none p-0">
             {orgs.map((o) => (
-              <li key={o.name}>
-                <button type="button" role="option" aria-selected={o.name === selected} onClick={() => { selectOrg(o.name); setOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted", o.name === selected && "bg-muted")}>
+              <li key={o.id}>
+                <button type="button" role="option" aria-selected={o.id === current?.id} onClick={() => { selectOrg(o); setOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted", o.id === current?.id && "bg-muted")}>
                   {badge(o.name)}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{o.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{o.detail}</span>
                   </span>
-                  {o.name === selected && <Check className="size-4 text-foreground" aria-hidden />}
+                  {o.id === current?.id && <Check className="size-4 text-foreground" aria-hidden />}
                 </button>
               </li>
             ))}
           </ul>
+          )}
           <div className="mt-2 border-t border-border pt-2">
             <Link href="/organisations/new" className="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium text-primary hover:bg-muted"><Plus className="size-4" aria-hidden /> Add organization</Link>
-            <Link href="/organizations" className="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-muted"><Building2 className="size-4" aria-hidden /> Manage organizations</Link>
+            {current?.role === "owner" && <Link href="/organizations" className="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-muted"><Building2 className="size-4" aria-hidden /> Manage organizations</Link>}
             <p className="m-0 px-2 pb-1 pt-2 text-xs text-muted-foreground">Products, subscriptions, billing, usage limits and invoices follow the organization you select.</p>
           </div>
         </div>

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { AsyncBoundary, Button, PageHeader, Panel, SearchInput } from '@/shared/ui';
 import { num } from '@/shared/lib/format';
+import { UserPanel } from '../components/UserPanel';
 import { UsersTable } from '../components/UsersTable';
+import type { AdminUser } from '../api';
 import { useUsers } from '../useUsers';
 
 const LIMIT = 20;
@@ -11,6 +13,7 @@ export function UsersPage() {
   const [input, setInput] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<AdminUser | null>(null);
 
   // Search the server 300 ms after typing stops, and go back to page 1 for each new search.
   useEffect(() => {
@@ -39,7 +42,7 @@ export function UsersPage() {
           emptyIcon={Users}
         >
           <div className={users.status === 'loading' ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-            <UsersTable rows={data?.items ?? []} />
+            <UsersTable rows={data?.items ?? []} onView={setSelected} />
           </div>
           {data && data.total > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3 text-sm text-muted-foreground">
@@ -53,6 +56,7 @@ export function UsersPage() {
           )}
         </AsyncBoundary>
       </Panel>
+      <UserPanel user={selected} onClose={() => setSelected(null)} />
     </>
   );
 }

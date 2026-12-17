@@ -10,6 +10,6 @@ export default registerAs("staff", () => {
     /** The Keycloak client invited staff sign in to, and where they land after setting a password. */
     loginClientId: "core-admin",
     adminUrl: (process.env.CORE_ADMIN_URL ?? "http://localhost:5180").replace(/\/$/, ""),
-    inviteLifespanSeconds: Number(process.env.STAFF_INVITE_TTL_SECONDS ?? 7 * 24 * 3600),
+    inviteLifespanSeconds: Number(process.env.STAFF_INVITE_TTL_SECONDS ?? 72 * 3600), // 72 h (audit A1)
   };
 });

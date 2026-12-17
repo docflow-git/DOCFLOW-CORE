@@ -10,8 +10,11 @@ import { InviteService } from "./invite.service";
 
 export interface InternalUserContext {
   user: { id: string; email: string; firstName: string | null; lastName: string | null };
-  /** Every organisation the person owns (organisations are shared across products). isOwner is always true: Core stores no members. */
-  organisations: { id: string; publicCode: string; name: string; isOwner: true; subscriptionStatus: AccessStatus }[];
+  /**
+   * Every organisation the person owns (isOwner true, role "owner"), and those where they are an active admin or member WITH the
+   * calling product (isOwner false). Core is the only source of truth for members (organisation_members).
+   */
+  organisations: { id: string; publicCode: string; name: string; isOwner: boolean; role?: "owner" | "admin" | "member"; subscriptionStatus: AccessStatus }[];
 }
 
 /** Service clients (Keycloak `azp`) allowed on /v1/internal/*. Comma-separated; default: the KYB and CRM APIs. */
@@ -35,8 +38,8 @@ export class InternalUsersController {
   ) {}
 
   /**
-   * NOT used for membership: Core stores no members or roles. Each product keeps its own members and invitations and only
-   * uses this to make sure the invited person has a DocFlow (Keycloak) account and a Core user id.
+   * NOT used for membership: members and invitations are Core's (POST /v1/organisations/:id/invitations, organisation_members).
+   * This only makes sure an invited person has a DocFlow (Keycloak) account and a Core user id, for the CRM's own invitations.
    *
    * Invite a person to DocFlow on behalf of a product (today: the CRM). Finds the Keycloak user by email; if there is none it
    * creates one (no password) and Keycloak emails a 72-hour link to set a password. The email is verified with the code
@@ -56,11 +59,12 @@ export class InternalUsersController {
   }
 
   /**
-   * The Core user behind a Keycloak `sub`, and the organisations they own. `user.id` is Core's users.id (not the sub);
+   * The Core user behind a Keycloak `sub`, and their organisations. `user.id` is Core's users.id (not the sub);
    * services keep a copy of it under the same id. 404 when the person has no active Core profile yet.
    * ALL organisations the person owns are returned (organisations are shared across products), each with the subscription
    * status for the CALLER's product (none = not started there yet). The caller's product is the one whose api_client_id is the
    * token's azp. `?product=` is optional and must match it, else 403.
+   * Also the organisations where the person is an active admin or member with the caller's product (see InternalUserContext).
    */
   @Get("by-sub/:sub")
   async bySub(
@@ -80,9 +84,16 @@ export class InternalUsersController {
     if (!user) throw new NotFoundException("No active user for this subject");
 
     const owned = await this.access.listOwned(user.id, own.code);
-    const organisations = owned.map((o) => ({
-      id: o.id, publicCode: o.publicCode, name: o.name, isOwner: true as const, subscriptionStatus: o.subscriptionStatus ?? ("none" as const),
-    }));
+    const memberOf = await this.access.listByMembership(user.id, ["admin", "member"], own.code, { requireProduct: true });
+    const organisations: InternalUserContext["organisations"] = [
+      ...owned.map((o) => ({
+        id: o.id, publicCode: o.publicCode, name: o.name, isOwner: true, role: "owner" as const, subscriptionStatus: o.subscriptionStatus ?? ("none" as const),
+      })),
+      ...memberOf.map((o) => ({
+        id: o.id, publicCode: o.publicCode, name: o.name, isOwner: false, role: o.role as "admin" | "member",
+        subscriptionStatus: o.subscriptionStatus ?? ("none" as const),
+      })),
+    ];
     return { user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName }, organisations };
   }
 }

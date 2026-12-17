@@ -1,4 +1,4 @@
-import { Building2, CreditCard, LayoutDashboard, Mail, Package, Receipt, ScrollText, Settings, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Building2, CreditCard, Landmark, TicketPercent, LayoutDashboard, Mail, Package, Receipt, ScrollText, Settings, Tags, Users, type LucideIcon } from 'lucide-react';
 
 export interface NavItem { label: string; to: string; icon: LucideIcon; /** Hidden from other roles (the API enforces it as well). */ needs?: 'platform_admin' }
 export const navSections: { title: string; items: NavItem[] }[] = [
@@ -17,6 +17,8 @@ export const navSections: { title: string; items: NavItem[] }[] = [
       { label: 'Products', to: '/products', icon: Package },
       { label: 'Plans', to: '/plans', icon: Tags, needs: 'platform_admin' },
       { label: 'Transactions', to: '/transactions', icon: Receipt },
+      { label: 'Bank transfers', to: '/bank-transfers', icon: Landmark },
+      { label: 'Coupons', to: '/coupons', icon: TicketPercent },
     ],
   },
   {

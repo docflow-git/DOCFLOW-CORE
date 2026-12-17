@@ -16,6 +16,13 @@
   "failureFactor": 5,
 "passwordPolicy": "length(10) and upperCase(1) and lowerCase(1) and digits(1) and notUsername and notEmail",
   "accessTokenLifespan": 300,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
 "ssoSessionIdleTimeoutRememberMe": 604800,
@@ -364,6 +371,7 @@
   ],
   "attributes": {
     "userProfileEnabled": "true",
+    "adminEventsExpiration": "31536000" ,
     "actionTokenGeneratedByUserLifespan.verify-email": "86400"
   },
   "userProfile": {
@@ -612,7 +620,8 @@
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["web-origins", "service_account", "acr", "roles", "profile", "basic", "email", "kc-admin-api"]
     },
     {
       "clientId": "kyb-web",
@@ -772,6 +781,10 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "admin-cli",
+      "directAccessGrantsEnabled": false 
     },
     {
       "clientId": "docflow-suite",

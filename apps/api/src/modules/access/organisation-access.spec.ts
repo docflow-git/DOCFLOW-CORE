@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { ForbiddenException } from "@nestjs/common";
 import type { DataSource } from "typeorm";
 import type { AuthUser } from "../auth/auth.types";
-import { accessStatus, BEST_SUBSCRIPTION_ORDER } from "./access-status";
+import { accessStatus, BEST_SUBSCRIPTION_ORDER, isLiveAccess } from "./access-status";
 import { AccessQueryDto, OrganisationAccessController } from "./organisation-access.controller";
 import { OrganisationAccessRepository, type OrganisationAccessRow } from "./organisation-access.repository";
 import { OrganisationAccessService, toOwned } from "./organisation-access.service";
@@ -161,5 +161,16 @@ describe("accessStatus", () => {
       ["canceled", null, "expired"], ["unpaid", null, "expired"], ["paused", null, "expired"],
     ];
     for (const [status, trialEnd, expected] of cases) assert.equal(accessStatus(status, trialEnd, NOW), expected, `${status}`);
+  });
+});
+
+describe("isLiveAccess", () => {
+  it("live = trial not over, active or past_due (grace); nothing else", () => {
+    const live: [Parameters<typeof accessStatus>[0], Date | null, boolean][] = [
+      ["active", null, true], ["past_due", null, true], ["trialing", FUTURE, true], ["trialing", null, true],
+      ["trialing", PAST, false], ["incomplete", null, false], ["incomplete_expired", null, false],
+      ["canceled", null, false], ["unpaid", null, false], ["paused", null, false], [null, null, false],
+    ];
+    for (const [status, trialEnd, expected] of live) assert.equal(isLiveAccess(accessStatus(status, trialEnd, NOW)), expected, `${status}`);
   });
 });

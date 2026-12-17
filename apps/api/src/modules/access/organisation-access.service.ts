@@ -66,6 +66,12 @@ export class OrganisationAccessService {
     const rows = await this.repo.listOwned(userId);
     return rows.map((o) => toOwned(o, product, now));
   }
+
+  /** The organisations where the user is an active member with one of `roles` (same shape, plus `role`). */
+  async listByMembership(userId: string, roles: string[], product?: string, opts: { requireProduct?: boolean } = {}, now = new Date()) {
+    const rows = await this.repo.listByMembership(userId, roles, opts.requireProduct ? product : undefined);
+    return rows.map((o) => ({ ...toOwned(o, product, now), role: o.role }));
+  }
 }
 
 export function toOwned(o: OwnedOrganisationRow, product: string | undefined, now = new Date()): OwnedOrganisation {

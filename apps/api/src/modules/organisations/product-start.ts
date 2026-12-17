@@ -1,5 +1,6 @@
 import { UnprocessableEntityException } from "@nestjs/common";
-import { accessEndsAt, accessStatus, type AccessStatus, BEST_SUBSCRIPTION_ORDER } from "../access/access-status";
+import { accessEndsAt, accessStatus, type AccessStatus, BEST_SUBSCRIPTION_ORDER, isLiveAccess } from "../access/access-status";
+import { ownerGetsProduct } from "../members/member-store";
 import type { SubscriptionStatus } from "../subscriptions/subscription.entity";
 
 /** Anything that runs SQL: an EntityManager inside a transaction, or a DataSource in the seed script. */
@@ -46,6 +47,7 @@ export const startTrialDays = (trialDays: number, hadProduct: boolean) => (trial
  *  - 422 PRODUCT_HAS_NO_PLAN when the product has no default plan, 422 UNKNOWN_PRODUCT for an unknown or retired product
  * The row has no Stripe id: Core runs the trial itself. Paying later goes through checkout, which closes this trial row
  * only when the payment succeeds (see SubscriptionSyncService).
+ * When the subscription is live (a trial), the owner's member row gets the product (member.added to it).
  * Does NOT check ownership: callers do (OwnerGuard + OrganisationsService).
  */
 export async function startProduct(m: Queryable, a: StartProductArgs): Promise<StartedProduct> {
@@ -65,6 +67,10 @@ export async function startProduct(m: Queryable, a: StartProductArgs): Promise<S
     [a.orgId, a.product],
   )) as ExistingRow[];
   if (existing) {
+    // Idempotent: a live product the owner does not have yet (e.g. an organisation from before members) is added now.
+    if (isLiveAccess(accessStatus(existing.status, existing.trial_end))) {
+      await ownerGetsProduct(m, a.orgId, a.product, { type: "user", id: a.userId, email: a.userEmail });
+    }
     return {
       created: false, subscriptionId: existing.id, product: a.product, status: accessStatus(existing.status, existing.trial_end),
       planId: existing.plan_id, planName: existing.plan_name, maxUsers: existing.max_users,
@@ -104,6 +110,11 @@ export async function startProduct(m: Queryable, a: StartProductArgs): Promise<S
      VALUES ('user', $1, $2, $3::uuid, 'subscription.started', 'subscription', $4::text, $5::jsonb, $6::jsonb)`,
     [a.userId, a.userEmail, a.orgId, row.id, JSON.stringify({ status: [null, status] }), JSON.stringify({ product: a.product, plan: plan.code, trialDays })],
   );
+
+  // A trial is live at once: the owner gets the product (member.added). A pending one waits for the payment (Stripe webhook).
+  if (isLiveAccess(accessStatus(status, row.trial_end))) {
+    await ownerGetsProduct(m, a.orgId, a.product, { type: "user", id: a.userId, email: a.userEmail });
+  }
 
   return {
     created: true, subscriptionId: row.id, product: a.product, status: accessStatus(status, row.trial_end),

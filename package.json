@@ -8,6 +8,7 @@
     "build:keycloak": "node infra/keycloak/scripts/build-providers.mjs",
     "keycloak:config": "docker compose -f infra/docker-compose.yml run --rm keycloak-config",
     "test:keycloak-e2e": "node infra/keycloak/scripts/e2e-email-otp.mjs",
+    "keycloak:security-check": "node infra/keycloak/scripts/security-check.mjs",
     "dev:api": "pnpm --filter @docflow/api dev",
     "dev:admin": "pnpm --filter @docflow/admin dev",
     "build": "pnpm --filter @docflow/shared build && pnpm --filter @docflow/auth build && pnpm -r --if-present run build",

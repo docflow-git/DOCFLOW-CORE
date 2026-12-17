@@ -13,9 +13,12 @@ export function getKeycloak() {
   return client;
 }
 
-/** Safe to call twice (React StrictMode). Forces login if not authenticated. */
-export function initAuth() {
-  initPromise ??= getKeycloak().init({ onLoad: "login-required", pkceMethod: "S256" });
+/**
+ * Safe to call twice (React StrictMode). Forces login if not authenticated, except with `checkOnly`: then it only checks for an
+ * existing session (the invitation page shows the invitation before sign-in). The first call on a page load decides.
+ */
+export function initAuth(opts: { checkOnly?: boolean } = {}) {
+  initPromise ??= getKeycloak().init({ onLoad: opts.checkOnly ? "check-sso" : "login-required", pkceMethod: "S256" });
   return initPromise;
 }
 

@@ -72,20 +72,39 @@ export class OrganisationAccessRepository {
   /** Every organisation the user owns (not closed), oldest first, each with its best subscription per product. */
   async listOwned(userId: string): Promise<OwnedOrganisationRow[]> {
     return this.ds.query(
-      `SELECT o.id, o.public_code AS "publicCode", o.name, o.status, o.created_at AS "createdAt",
-              COALESCE((
-                SELECT json_agg(json_build_object('code', b.product_code, 'name', pr.name, 'status', b.status,
-                                                  'trialEnd', b.trial_end, 'currentPeriodEnd', b.current_period_end)
-                                ORDER BY b.product_code)
-                  FROM (SELECT DISTINCT ON (s.product_code) s.product_code, s.status, s.trial_end, s.current_period_end
-                          FROM subscriptions s
-                         WHERE s.org_id = o.id
-                         ORDER BY s.product_code, ${BEST_SUBSCRIPTION_ORDER}) b
-                  JOIN products pr ON pr.code = b.product_code), '[]'::json) AS products
+      `SELECT ${ORG_WITH_PRODUCTS}
          FROM organisations o
         WHERE o.owner_user_id = $1 AND o.status <> 'closed'
         ORDER BY o.created_at, o.id`,
       [userId],
     );
   }
+
+  /**
+   * Every organisation (not closed) where the user is an ACTIVE member with one of `roles`, oldest first, with their role.
+   * With `product`, only memberships that include that product.
+   */
+  async listByMembership(userId: string, roles: string[], product?: string): Promise<(OwnedOrganisationRow & { role: string })[]> {
+    return this.ds.query(
+      `SELECT ${ORG_WITH_PRODUCTS}, m.role
+         FROM organisations o
+         JOIN organisation_members m ON m.org_id = o.id AND m.user_id = $1 AND m.status = 'active' AND m.role = ANY($2::text[])
+        WHERE o.status <> 'closed' AND ($3::text IS NULL OR $3 = ANY(m.products))
+        ORDER BY o.created_at, o.id`,
+      [userId, roles, product ?? null],
+    );
+  }
 }
+
+/** An organisation's columns and its best subscription per product (alias o). */
+const ORG_WITH_PRODUCTS = `
+  o.id, o.public_code AS "publicCode", o.name, o.status, o.created_at AS "createdAt",
+  COALESCE((
+    SELECT json_agg(json_build_object('code', b.product_code, 'name', pr.name, 'status', b.status,
+                                      'trialEnd', b.trial_end, 'currentPeriodEnd', b.current_period_end)
+                    ORDER BY b.product_code)
+      FROM (SELECT DISTINCT ON (s.product_code) s.product_code, s.status, s.trial_end, s.current_period_end
+              FROM subscriptions s
+             WHERE s.org_id = o.id
+             ORDER BY s.product_code, ${BEST_SUBSCRIPTION_ORDER}) b
+      JOIN products pr ON pr.code = b.product_code), '[]'::json) AS products`;

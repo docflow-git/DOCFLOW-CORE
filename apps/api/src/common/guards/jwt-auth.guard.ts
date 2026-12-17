@@ -6,13 +6,16 @@ import type { AuthUser } from "../../modules/auth/auth.types";
 import { KeycloakJwtService } from "../../modules/auth/keycloak-jwt.service";
 import { ROLES_KEY } from "../../modules/auth/roles.decorator";
 
-const ADMIN_ROUTE = /^\/(api\/)?(v1\/)?admin(\/|$)/;
+// Case-insensitive on purpose: Express matches routes regardless of case, so /API/V1/ADMIN/... still reaches an admin
+// controller and must be treated as an admin route here too (covered by jwt-auth.guard.spec.ts).
+const ADMIN_ROUTE = /^\/(api\/)?(v1\/)?admin(\/|$)/i;
 const DEFAULT_ADMIN_ROLES = ["platform_admin", "support"];
 
 /**
  * Global guard.
  *  - @Public() routes are open.
- *  - /admin/* accepts ONLY docflow-admin tokens with platform_admin or support (or the roles in @Roles()).
+ *  - /admin/* accepts ONLY docflow-admin tokens with platform_admin or support (or the roles in @Roles()), and, when
+ *    STAFF_MFA_ENFORCED is on, only tokens issued after MFA (acr = STAFF_REQUIRED_ACR, default "mfa"): 403 MFA_REQUIRED.
  *  - everything else accepts ONLY docflow (customer) tokens.
  */
 @Injectable()
@@ -52,6 +55,13 @@ export class JwtAuthGuard implements CanActivate {
     if (isAdminRoute) {
       const allowed = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, targets) ?? DEFAULT_ADMIN_ROLES;
       if (!allowed.some((r) => user.roles.includes(r))) throw new ForbiddenException("Insufficient role");
+
+      // Staff MFA (STAFF_MFA_ENFORCED): the token must come from a login that passed the TOTP step. Keycloak's
+      // staff-browser flow sets acr "mfa" only then; a password-only token has acr "pwd" (or none).
+      const mfa = this.jwt.staffMfa;
+      if (mfa?.enforced && payload.acr !== mfa.requiredAcr) {
+        throw new ForbiddenException({ message: "Sign in again with your authenticator code", code: "MFA_REQUIRED" });
+      }
     }
 
     req.user = user;

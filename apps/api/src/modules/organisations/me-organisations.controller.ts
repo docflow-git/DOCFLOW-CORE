@@ -13,10 +13,13 @@ export class MeOrganisationsController {
    * GET /v1/me/organisations?product=kyb: ALL organisations the caller owns (organisations are shared across products), each with
    * the status of every product it started, `isDefault`, and, when `product` is given, `subscriptionStatus` for that product
    * (trialing | active | pending | expired | none; none = not started).
+   * ?role=owner,admin,member (My DocFlow): instead, the organisations where the caller is an active member with one of those
+   * roles, each with `role`.
+   * Without `role` the answer is the owned list, exactly as before (KYB and Workspace rely on it).
    */
   @Get("organisations")
   list(@CurrentUser() user: AuthUser, @Query() query: MyOrganisationsQueryDto) {
-    return this.organisations.listMineWithProducts(user, query.product);
+    return this.organisations.listMineWithProducts(user, query.product, query.role);
   }
 
   /** PATCH /v1/me/default-organisation { organisationId: uuid | null }. Only an organisation the caller owns that is not closed (else 403 / 422). */

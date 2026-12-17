@@ -23,9 +23,19 @@ export class SetDefaultOrganisationDto extends ZodDto(
   z.object({ organisationId: z.string().uuid().nullable() }),
 ) {}
 
-/** GET /v1/me/organisations?product=kyb (product optional). */
+/**
+ * GET /v1/me/organisations?product=kyb&role=owner,admin,member (both optional). Without `role`: the organisations the caller
+ * owns, as before members existed (KYB and Workspace rely on it). With `role`: the organisations where the caller is an active
+ * member with one of those roles, each with `role`.
+ */
 export class MyOrganisationsQueryDto extends ZodDto(
-  z.object({ product: z.preprocess((v) => (v === "" ? undefined : v), productCode.optional()) }),
+  z.object({
+    product: z.preprocess((v) => (v === "" ? undefined : v), productCode.optional()),
+    role: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() !== "" ? [...new Set(v.split(",").map((r) => r.trim()))] : undefined),
+      z.array(z.enum(["owner", "admin", "member"])).min(1).optional(),
+    ),
+  }),
 ) {}
 
 /** :product in POST /v1/organisations/:id/products/:product/start */

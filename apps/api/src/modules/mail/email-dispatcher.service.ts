@@ -1,11 +1,15 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { MailService, type MailMessage } from "./mail.service";
+import { renderMemberInvitationEmail, type MemberInvitationData } from "./templates/member-invitation";
 import { renderPaymentSuccessEmail, type PaymentSuccessData } from "./templates/payment-success";
 
 interface Due {
-  id: string; kind: string; to_email: string; payload: PaymentSuccessData; attempts: number; max_attempts: number;
+  id: string; kind: string; to_email: string; payload: PaymentSuccessData | MemberInvitationData; attempts: number; max_attempts: number;
 }
+
+/** Payload fields that carry a secret (an invitation token in a link): removed once the email has been sent. */
+const SENT_SCRUB: Record<string, string[]> = { member_invitation: ["acceptUrl"] };
 
 /** Seconds to wait after the Nth failed try: 30 s, 1 min, 2 min, 4 min ... */
 export const retryDelaySeconds = (failedAttempts: number) => 30 * 2 ** Math.max(0, failedAttempts - 1);
@@ -72,7 +76,12 @@ export class EmailDispatcher implements OnModuleInit, OnApplicationShutdown {
     for (const row of due) {
       try {
         const messageId = await this.mail.send(await this.build(row));
-        await this.ds.query(`UPDATE email_outbox SET status='sent', sent_at=now(), message_id=$2, locked_until=NULL, last_error=NULL, attempts=attempts+1 WHERE id=$1`, [row.id, messageId]);
+        await this.ds.query(
+          `UPDATE email_outbox SET status='sent', sent_at=now(), message_id=$2, locked_until=NULL, last_error=NULL, attempts=attempts+1,
+                  payload = payload - $3::text[]
+            WHERE id=$1`,
+          [row.id, messageId, SENT_SCRUB[row.kind] ?? []],
+        );
         this.log.log(`Sent ${row.kind} to ${row.to_email}`);
       } catch (e) {
         const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -91,15 +100,19 @@ export class EmailDispatcher implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async build(row: Due): Promise<MailMessage> {
+    if (row.kind === "member_invitation") {
+      return { to: row.to_email, ...renderMemberInvitationEmail(row.payload as MemberInvitationData) };
+    }
     if (row.kind !== "payment_success") throw new Error(`Unknown email kind ${row.kind}`);
-    const { subject, html, text } = renderPaymentSuccessEmail(row.payload);
+    const payload = row.payload as PaymentSuccessData;
+    const { subject, html, text } = renderPaymentSuccessEmail(payload);
     const msg: MailMessage = { to: row.to_email, subject, html, text };
 
     // The invoice PDF is a bonus: if Stripe's file cannot be fetched the email still goes out, with the "View invoice" link.
-    if (row.payload.invoicePdfUrl) {
+    if (payload.invoicePdfUrl) {
       try {
-        const res = await this.fetchPdf(row.payload.invoicePdfUrl, AbortSignal.timeout(PDF_TIMEOUT_MS));
-        if (res.ok) msg.attachments = [{ filename: `Invoice-${row.payload.invoiceNumber}.pdf`, content: Buffer.from(await res.arrayBuffer()), contentType: "application/pdf" }];
+        const res = await this.fetchPdf(payload.invoicePdfUrl, AbortSignal.timeout(PDF_TIMEOUT_MS));
+        if (res.ok) msg.attachments = [{ filename: `Invoice-${payload.invoiceNumber}.pdf`, content: Buffer.from(await res.arrayBuffer()), contentType: "application/pdf" }];
         else this.log.warn(`Invoice PDF not attached (HTTP ${res.status})`);
       } catch (e) {
         this.log.warn(`Invoice PDF not attached: ${e instanceof Error ? e.message : e}`);

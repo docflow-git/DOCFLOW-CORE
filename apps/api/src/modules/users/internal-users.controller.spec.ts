@@ -31,6 +31,7 @@ describe("GET internal/users/by-sub/:sub", () => {
       },
     } as unknown as DataSource;
     const listed: unknown[][] = [];
+    const memberships: unknown[][] = [];
     const access = {
       listOwned: async (userId: string, product: string) => {
         listed.push([userId, product]);
@@ -39,9 +40,13 @@ describe("GET internal/users/by-sub/:sub", () => {
           { id: "o2", publicCode: "ORG-2", name: "Beta", status: "active", createdAt: new Date(), products: [], subscriptionStatus: "none" },
         ];
       },
+      listByMembership: async (...args: unknown[]) => {
+        memberships.push(args);
+        return [{ id: "o3", publicCode: "ORG-3", name: "Gamma", status: "active", createdAt: new Date(), products: [], role: "member", subscriptionStatus: "active" }];
+      },
     } as unknown as OrganisationAccessService;
     const organisationParams = () => listed[0];
-    return { controller: new InternalUsersController(ds, {} as InviteService, access), calls, organisationParams };
+    return { controller: new InternalUsersController(ds, {} as InviteService, access), calls, organisationParams, memberships };
   }
 
   it("returns only the caller's product, derived from azp, with or without a matching ?product", async () => {
@@ -52,10 +57,13 @@ describe("GET internal/users/by-sub/:sub", () => {
     }
   });
 
-  it("returns ALL owned organisations, each with the caller's product status (none = not started)", async () => {
-    const { controller } = build();
+  it("returns ALL owned organisations (role owner) and those where the person is an active member with the caller's product", async () => {
+    const { controller, memberships } = build();
     const res = await controller.bySub("sub", caller("kyb-api"));
-    assert.deepEqual(res.organisations.map((o) => [o.name, o.isOwner, o.subscriptionStatus]), [["Acme", true, "trialing"], ["Beta", true, "none"]]);
+    assert.deepEqual(res.organisations.map((o) => [o.name, o.isOwner, o.role, o.subscriptionStatus]), [
+      ["Acme", true, "owner", "trialing"], ["Beta", true, "owner", "none"], ["Gamma", false, "member", "active"],
+    ]);
+    assert.deepEqual(memberships, [["u1", ["admin", "member"], "kyb", { requireProduct: true }]]);
   });
 
   it("answers 403 for another product, a malformed or repeated ?product, and reads nothing about the person", async () => {
