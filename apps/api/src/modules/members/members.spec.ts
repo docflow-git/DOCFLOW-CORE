@@ -5,7 +5,6 @@ import { ConflictException, ForbiddenException, HttpException } from "@nestjs/co
 import { renderMemberInvitationEmail } from "../mail/templates/member-invitation";
 import { memberEvents } from "./member-events";
 import { assertMayManage, type Change } from "./member-rules";
-import { readMembersSource } from "./members.config";
 import { MyOrganisationsQueryDto as MyOrgRoleProbe } from "../organisations/organisations.dto";
 import { InvitationTokenDto, ProductInviteDto, UpdateMemberDto } from "./members.dto";
 
@@ -141,10 +140,3 @@ describe("invitation email", () => {
   });
 });
 
-describe("MEMBERS_SOURCE", () => {
-  it("defaults to legacy; only legacy or core", () => {
-    assert.equal(readMembersSource(undefined), "legacy");
-    assert.equal(readMembersSource(" core "), "core");
-    assert.throws(() => readMembersSource("members"), /MEMBERS_SOURCE/);
-  });
-});

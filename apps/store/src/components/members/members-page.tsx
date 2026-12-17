@@ -5,22 +5,21 @@ import { UserMinus } from "lucide-react";
 import { Badge } from "@docflow/ui";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { getKeycloak } from "@/lib/keycloak";
-import { getMembers, memberErrorMessage, removeMember, type Invitation, type Member } from "@/lib/members";
+import { getMembers, memberErrorMessage, removeMember, type Member } from "@/lib/members";
 import { useCurrentOrg, useOrganisations } from "@/lib/orgs";
 import { canRemove, day, personName, ROLE_TEXT } from "./member-ui";
 import { ConfirmModal } from "./modal";
 import { ProductChips } from "./product-chip";
 
-/** `showInvitations`: the API includes the pending invitations for the owner (and an admin left in the database). */
-type Data = { members: Member[]; invitations: Invitation[]; showInvitations: boolean };
+type Data = { members: Member[] };
 const statusVariant = { active: "success", deactivated: "warning", removed: "outline" } as const;
 const iconButton = "grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50";
 const th = "px-4 py-3 font-medium";
 
 /**
  * Organisation -> Members, for the organisation selected in the header. Read-only: people are invited, given roles and managed
- * inside each product (KYB's Team page). Here: every member with their products (chips), and the pending invitations (owner and
- * admins). Seats are on the Subscriptions page. The one action is "Remove from organisation" (offboarding from every product at once),
+ * inside each product (KYB's Team page). Here: every member with their products (chips); pending invitations
+ * are handled in the product they were sent from. Seats are on the Subscriptions page. The one action is "Remove from organisation" (offboarding from every product at once),
  * for the owner only. Organisation roles shown: Owner and Member (MVP).
  */
 export function MembersPage() {
@@ -38,8 +37,8 @@ export function MembersPage() {
   const load = useCallback(async () => {
     if (!org) return;
     try {
-      const { members, invitations } = await getMembers(org.id);
-      setData({ members, invitations: invitations ?? [], showInvitations: invitations !== undefined });
+      const { members } = await getMembers(org.id);
+      setData({ members });
       setError(null);
     } catch (e) {
       setError(memberErrorMessage(e));
@@ -114,32 +113,6 @@ export function MembersPage() {
             </table>
           </div>
         </section>
-
-        {data.showInvitations && (
-          <section aria-labelledby="invitations-title">
-            <h2 id="invitations-title" className="m-0 mb-1 text-base font-medium">Pending invitations ({data.invitations.length})</h2>
-            <p className="m-0 mb-3 text-sm text-muted-foreground">Resend or cancel an invitation in the product it was sent from.</p>
-            {data.invitations.length ? (
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                    <tr><th className={th}>Email</th><th className={th}>Products</th><th className={th}>Invited by</th><th className={th}>Expires</th></tr>
-                  </thead>
-                  <tbody>
-                    {data.invitations.map((i) => (
-                      <tr key={i.id} className="border-b border-border last:border-0">
-                        <td className="px-4 py-3">{i.email}</td>
-                        <td className="px-4 py-3"><ProductChips codes={i.products} name={productName} /></td>
-                        <td className="px-4 py-3 text-muted-foreground">{i.invitedBy.email ?? "—"}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{i.status === "expired" ? <Badge variant="warning">Expired</Badge> : day(i.expiresAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <p className="m-0 text-sm text-muted-foreground">No pending invitations.</p>}
-          </section>
-        )}
 
         <ConfirmModal open={!!removing} title={`Remove ${removing?.email ?? ""} from the organisation?`} confirmLabel="Remove" busy={busy}
           message="They lose access to this organisation in every product at once. A product can invite them again later."

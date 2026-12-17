@@ -54,6 +54,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
     fullNameLabel: "Full name",
     fullNamePlaceholder: "Your full name",
     fullNameRequired: "Enter your full name.",
+    fullNameNotEmail: "Enter your name, not an email address.",
     inviteEmailLockedHint: "This is the email you were invited with.",
     firstNameLabel: "First name",
     lastNameLabel: "Last name",

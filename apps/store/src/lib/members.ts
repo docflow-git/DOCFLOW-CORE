@@ -49,6 +49,13 @@ export interface InvitationPreview {
   expiresAt: string;
   /** The product the invitation came from (null: My DocFlow). */
   product: { code: string; name: string } | null;
+  /**
+   * Only while the invitation can be accepted: does the invited email have a DocFlow account? "none" -> register, "active" ->
+   * sign in, "no_password" -> email a set-password link; null when Core could not tell (sign in is offered).
+   */
+  accountState?: "none" | "active" | "no_password" | null;
+  /** Only while it can be accepted: { product: [role codes] } chosen in the product. */
+  productRoles?: Record<string, string[]>;
 }
 
 /** POST /v1/invitations/accept: the organisation joined, and the product to open next (null: My DocFlow). */
@@ -78,6 +85,15 @@ export async function lookupInvitation(token: string): Promise<InvitationPreview
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(body?.message ?? `Request failed (${res.status})`, res.status, body?.code, body ?? {});
   return body.data as InvitationPreview;
+}
+
+/** POST /v1/invitations/set-password: public. Keycloak emails the invited person a link to set their password. */
+export async function sendSetPasswordEmail(token: string): Promise<void> {
+  const res = await fetch("/api/v1/invitations/set-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(body?.message ?? `Request failed (${res.status})`, res.status, body?.code, body ?? {});
+  }
 }
 
 /** POST /v1/invitations/accept: signed in; the verified email must be the invitation's. */

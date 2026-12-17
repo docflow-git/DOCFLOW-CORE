@@ -145,7 +145,8 @@ export const staffActor = (staff: { id: string; email?: string }): Actor => ({ t
 
 /**
  * After a membership row changed (`after` = the row as RETURNING gave it, with its new version): one outbox event per product
- * over old ∪ new products (see memberEvents). Payload: { org_id, user_id, email, status, role, products, version, productRoles }.
+ * over old ∪ new products (see memberEvents). Payload: { org_id, user_id, email, keycloakSub, status, role, products, version,
+ * productRoles }. keycloakSub = the person's Keycloak sub (null before their first sign-in), so products link their copy at once.
  * productRoles = the role codes chosen in that product (`productRoles[product]`), on member.added / member.updated when the
  * change came with them (an invitation from the product); otherwise null: Core does not know them, the product keeps its own.
  */
@@ -154,7 +155,7 @@ export async function writeMemberEvents(
 ): Promise<number> {
   const events = memberEvents(before, after);
   if (!events.length) return 0;
-  const [user] = (await m.query(`SELECT email FROM users WHERE id = $1`, [after.user_id])) as { email: string }[];
+  const [user] = (await m.query(`SELECT email, keycloak_sub FROM users WHERE id = $1`, [after.user_id])) as { email: string; keycloak_sub: string | null }[];
   for (const e of events) {
     await writeOutboxEvent(m, {
       eventType: e.type,
@@ -164,7 +165,7 @@ export async function writeMemberEvents(
       orgId: after.org_id,
       destination: e.product,
       payload: {
-        org_id: after.org_id, user_id: after.user_id, email: user?.email ?? null, status: after.status, role: after.role,
+        org_id: after.org_id, user_id: after.user_id, email: user?.email ?? null, keycloakSub: user?.keycloak_sub ?? null, status: after.status, role: after.role,
         products: after.products, version: after.version,
         productRoles: e.type !== "member.removed" && productRoles[e.product] ? productRoles[e.product] : null,
       },

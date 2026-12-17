@@ -59,6 +59,8 @@ export default function Register(props: PageProps<"register.ftl">) {
     const confirm = String(data.get("password-confirm") ?? "");
     const next: ClientErrors = {};
     if (!firstName) next.fullName = msgStr("fullNameRequired");
+    // Browsers autofill a saved email here when the email field is locked (invites): a name is never an email.
+    else if (fullName.includes("@")) next.fullName = msgStr("fullNameNotEmail");
     if (!EMAIL_RE.test(email.trim())) next.email = msgStr("invalidEmailMessage");
     if (!password) next.password = msgStr("missingPasswordMessage");
     else if (rules.some(r => !r.ok(password, email))) next.password = msgStr("passwordRulesNotMet");
@@ -120,7 +122,9 @@ export default function Register(props: PageProps<"register.ftl">) {
                 {...a11y}
                 name="email"
                 type="email"
-                autoComplete="email"
+                // "username": password managers then fill a saved login here, never into Full name (with the email locked on
+                // invites they took the nearest editable field and overwrote the name with a saved address).
+                autoComplete="username"
                 placeholder={msgStr("emailPlaceholder")}
                 value={email}
                 readOnly={lockedEmail !== undefined}

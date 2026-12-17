@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, GoneException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, GoneException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { ConfigType } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { createHash, randomBytes } from "node:crypto";
@@ -6,6 +6,8 @@ import { DataSource } from "typeorm";
 import { firstRow } from "../../common/utils/db";
 import type { AuthUser } from "../auth/auth.types";
 import type { MemberInvitationData } from "../mail/templates/member-invitation";
+import { KeycloakAdminService } from "../staff/keycloak-admin.service";
+import { CUSTOMER_KEYCLOAK, INVITE_ACTIONS, INVITE_LIFESPAN_SECONDS } from "../users/invite.service";
 import { UsersService } from "../users/users.service";
 import {
   type Actor, assertKnownProducts, assertSeats, audit, lockSeats, MEMBER_COLUMNS, type MemberRow, type Queryable, returned, writeMemberEvents,
@@ -29,6 +31,8 @@ interface InvitationRow {
   /** The product the invitation came from (NULL: My DocFlow, deprecated). */
   source_product: string | null;
 }
+
+export type AccountState = "none" | "active" | "no_password";
 
 const INV_COLUMNS = `id, org_id, email, role, products, status, expires_at, invited_by, version, product_roles, source_product`;
 const VIEW = `
@@ -58,7 +62,53 @@ export class InvitationsService {
     @InjectDataSource() private readonly ds: DataSource,
     private readonly users: UsersService,
     @Inject(membersConfig.KEY) private readonly cfg: ConfigType<typeof membersConfig>,
+    /** The docflow (customer) realm: does the invited person have an account, and a password? */
+    @Inject(CUSTOMER_KEYCLOAK) private readonly kc: KeycloakAdminService,
   ) {}
+
+  private readonly log = new Logger("Invitations");
+
+  /**
+   * Whether the invited email already has a DocFlow (Keycloak) account: "none" (register), "active" (sign in) or "no_password"
+   * (created earlier, e.g. by an old invite, but the password was never set). null when Keycloak cannot be asked right now:
+   * the page then offers sign-in, whose page also links to registration.
+   */
+  private async accountState(email: string): Promise<AccountState | null> {
+    try {
+      const user = await this.kc.findByEmail(email);
+      if (!user) return "none";
+      return (await this.kc.hasPassword(user.id)) ? "active" : "no_password";
+    } catch (e) {
+      this.log.warn(`Could not read the account state for an invitation: ${e instanceof Error ? e.message : e}`);
+      return null;
+    }
+  }
+
+  /** A pending invitation whose link has not expired, by token; 404 / 410 otherwise. */
+  private async openInvitation(token: string): Promise<InvitationRow> {
+    const [inv] = (await this.ds.query(`SELECT ${INV_COLUMNS} FROM organisation_invitations WHERE token_hash = $1`, [hashToken(token)])) as InvitationRow[];
+    if (!inv) throw invitationNotFound();
+    if (inv.status !== "pending") throw gone(inv.status);
+    if (new Date(inv.expires_at) <= new Date()) throw gone("expired");
+    return inv;
+  }
+
+  /**
+   * POST /v1/invitations/set-password { token } (public, rate-limited per IP): for an invited account that exists in Keycloak but
+   * has no password yet, Keycloak emails a link to set one (the same action email as before: UPDATE_PASSWORD, 72 hours). The link
+   * leads back to My DocFlow /invite/accept. 409 ACCOUNT_NOT_FOUND (register instead) or ACCOUNT_HAS_PASSWORD (sign in instead).
+   */
+  async sendSetPasswordEmail(token: string): Promise<{ sent: true }> {
+    const inv = await this.openInvitation(token);
+    const user = await this.kc.findByEmail(inv.email);
+    if (!user) throw new ConflictException({ message: "There is no DocFlow account for this email yet. Create one instead.", code: "ACCOUNT_NOT_FOUND" });
+    if (await this.kc.hasPassword(user.id)) throw new ConflictException({ message: "This account already has a password. Sign in instead.", code: "ACCOUNT_HAS_PASSWORD" });
+    await this.kc.executeActionsEmail(user.id, {
+      actions: INVITE_ACTIONS, clientId: this.cfg.myDocflowClientId, redirectUri: `${this.cfg.myDocflowUrl}/invite/accept`, lifespanSeconds: INVITE_LIFESPAN_SECONDS,
+    });
+    await audit(this.ds, { type: "system", id: "invite-page" }, inv.org_id, "member.password_link_sent", { type: "invitation", id: inv.id }, {}, { email: inv.email });
+    return { sent: true };
+  }
 
   /**
    * POST /v1/internal/organisations/:id/invitations { email, invitedByUserId, product, productRoles } (a product's backend).
@@ -269,7 +319,7 @@ export class InvitationsService {
    */
   async lookup(token: string) {
     const [row] = await this.ds.query(
-      `SELECT i.email, i.role, i.status, i.expires_at, o.id AS org_id, o.name AS org_name, o.status AS org_status,
+      `SELECT i.email, i.role, i.status, i.expires_at, i.product_roles, o.id AS org_id, o.name AS org_name, o.status AS org_status,
               (SELECT json_build_object('code', p.code, 'name', p.name) FROM products p WHERE p.code = i.source_product) AS source,
               NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), '') AS inviter_name,
               (SELECT json_agg(json_build_object('code', p.code, 'name', p.name) ORDER BY p.name) FROM products p WHERE p.code = ANY(i.products)) AS products
@@ -280,17 +330,21 @@ export class InvitationsService {
       [hashToken(token)],
     );
     if (!row || row.org_status === "closed") throw invitationNotFound();
-    return {
+    const status: InvitationStatus = row.status === "pending" && new Date(row.expires_at) <= new Date() ? "expired" : row.status;
+    const view = {
       organisation: { id: row.org_id, name: row.org_name },
       invitedBy: { name: row.inviter_name },
       email: row.email,
       role: row.role,
       products: row.products ?? [],
-      status: row.status === "pending" && new Date(row.expires_at) <= new Date() ? "expired" : row.status,
+      status,
       expiresAt: row.expires_at,
       /** The product the invitation came from (null: My DocFlow). */
       product: row.source ?? null,
     };
+    // Account state and roles only for an invitation that can still be accepted: never for used, revoked or expired ones.
+    if (status !== "pending") return view;
+    return { ...view, productRoles: (row.product_roles ?? {}) as Record<string, string[]>, accountState: await this.accountState(row.email) };
   }
 
   /**

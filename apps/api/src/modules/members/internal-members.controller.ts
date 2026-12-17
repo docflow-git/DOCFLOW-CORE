@@ -35,30 +35,40 @@ export class InternalMembersController {
   ) {}
 
   /**
-   * GET /v1/internal/organisations/:id/members?page=&limit=: the products' daily full sync. Only members (active or deactivated)
-   * that have the calling product are listed, with their version. A member MISSING from the list must be marked removed in the
-   * product's copy, never deleted: products keep history that refers to the person.
+   * GET /v1/internal/organisations/:id/members?page=&limit=[&userId=]: the products' daily full sync. Only members (active or
+   * deactivated) that have the calling product are listed, with their version. A member MISSING from the full list must be marked
+   * removed in the product's copy, never deleted: products keep history that refers to the person.
+   * Each item also carries `keycloakSub` (null before their first sign-in) and `productRoles`: the role codes chosen in the
+   * calling product's invitation they accepted (null when they didn't join through one), so a product that sees the member before
+   * member.added can still give those roles. `userId` lists that one person only (a product's just-in-time sync at sign-in).
    */
   @Get(":id/members")
   async members(
     @CurrentUser() caller: AuthUser,
     @Param("id", new ParseUUIDPipe()) id: string,
     @Pagination({ defaultLimit: 200, maxLimit: 500 }) page: PaginationQuery,
+    @Query("userId", new ParseUUIDPipe({ optional: true })) userId?: string,
   ) {
     const product = await this.callingProduct(caller);
     const [org] = await this.ds.query(`SELECT id, status FROM organisations WHERE id = $1`, [id]);
     if (!org) throw new NotFoundException({ message: "Organisation not found", code: "ORG_NOT_FOUND" });
 
-    const where = `m.org_id = $1 AND m.status IN ('active','deactivated') AND $2 = ANY(m.products)`;
-    const [{ total }] = await this.ds.query(`SELECT count(*)::int AS total FROM organisation_members m WHERE ${where}`, [id, product]);
+    const where = `m.org_id = $1 AND m.status IN ('active','deactivated') AND $2 = ANY(m.products) AND ($3::uuid IS NULL OR m.user_id = $3::uuid)`;
+    const [{ total }] = await this.ds.query(`SELECT count(*)::int AS total FROM organisation_members m WHERE ${where}`, [id, product, userId ?? null]);
     const items = await this.ds.query(
       `SELECT m.user_id AS "userId", u.email, u.first_name AS "firstName", u.last_name AS "lastName", m.role, m.status,
-              m.role = 'owner' AS "isOwner", m.products, m.joined_at AS "joinedAt", m.version
+              m.role = 'owner' AS "isOwner", m.products, m.joined_at AS "joinedAt", m.version,
+              u.keycloak_sub AS "keycloakSub", inv.roles AS "productRoles"
          FROM organisation_members m JOIN users u ON u.id = m.user_id
+         LEFT JOIN LATERAL (
+           SELECT i.product_roles -> $2 AS roles FROM organisation_invitations i
+            WHERE i.org_id = m.org_id AND i.accepted_by_user_id = m.user_id AND i.status = 'accepted' AND i.product_roles ? $2
+            ORDER BY i.accepted_at DESC NULLS LAST, i.id DESC LIMIT 1
+         ) inv ON true
         WHERE ${where}
         ORDER BY m.joined_at, m.id
-        LIMIT $3 OFFSET $4`,
-      [id, product, page.limit, page.offset],
+        LIMIT $4 OFFSET $5`,
+      [id, product, userId ?? null, page.limit, page.offset],
     );
     return { organisation: { id: org.id, status: org.status }, product, items, total, page: page.page, limit: page.limit };
   }

@@ -121,7 +121,7 @@ All routes start with `/api/v1`. Every route needs a valid Keycloak token unless
 | `checkout`, `stripe` | Creates a Stripe Checkout session; the webhook confirms payment. |
 | `subscriptions`, `transactions` | What each organisation bought and every payment. |
 | `entitlements` | `GET /v1/internal/entitlements`: lets a product ask what an organisation may use. Service tokens only. |
-| `internal/users` | `GET /v1/internal/users/by-sub/:sub`: a product looks up a user and their organisations (only for its own product). Owned organisations only unless `MEMBERS_SOURCE=core`. |
+| `internal/users` | `GET /v1/internal/users/by-sub/:sub`: a product looks up a user and their organisations (only for its own product): the ones they own, and those where they are an active member with that product. |
 | `staff` | Staff invitations. |
 | `audit-log` | Records who changed what. |
 | `email-outbox`, `mail` | Emails are queued, sent through SMTP, retried on failure. |
@@ -169,7 +169,8 @@ read-only and only uses `GET …/members` and "Remove from organisation". The cu
 | `GET /v1/organisations/:id/members?status=` | Members (removed ones with `?status=removed`) and `seats: [{ product, live, limit, used }]`; for the owner and admins also `invitations` (pending and expired, read-only). Invitations last 7 days (`MEMBER_INVITE_TTL_DAYS`). |
 | `PATCH /v1/organisations/:id/members/:userId` `{ version, status?, products? }` | No role change (400 if `role` is sent). 409 `VERSION_CONFLICT` for a stale version. |
 | `DELETE /v1/organisations/:id/members/:userId` | "Remove from organisation": status `removed`. Owner only. |
-| `POST /v1/invitations/lookup` `{ token }` | Public, rate-limited per IP: what the invitation page shows. |
+| `POST /v1/invitations/lookup` `{ token }` | Public, rate-limited per IP: what the invitation page shows. While the invitation can still be accepted (pending, not expired) it also returns `productRoles` and `accountState`: `none` (no Keycloak account for the email: register), `active` (has a password: sign in), `no_password` (account exists, password never set), or `null` when Keycloak could not be asked. Never for unknown, expired, revoked or used tokens. |
+| `POST /v1/invitations/set-password` `{ token }` | Public, rate-limited per IP. For `no_password`: Keycloak emails a set-password link (UPDATE_PASSWORD, 72 h, client `MY_DOCFLOW_CLIENT_ID`) back to `/invite/accept`. 409 `ACCOUNT_NOT_FOUND` / `ACCOUNT_HAS_PASSWORD` otherwise. |
 | `POST /v1/invitations/accept` `{ token }` | Signed in; the verified email must be the invitation's (403 `EMAIL_NOT_VERIFIED`, `INVITATION_EMAIL_MISMATCH`); used, revoked, expired: 410. |
 
 The token is always in the request body or the link's `#fragment`, never in a URL path or query string (those end up in logs).
@@ -232,9 +233,9 @@ user panel (click a user).
 **Users.** When a Core user becomes disabled or deleted, all their memberships except owner rows become `removed` (database trigger; the
 products see it in the daily sync). Deleting a user who owns an organisation that is not closed is refused.
 
-**`MEMBERS_SOURCE`** (default `legacy`): `GET /v1/internal/users/by-sub/:sub` returns only owned organisations, exactly as before. With
-`core` it also returns the organisations where the person is an active admin or member with the calling product (`isOwner: false`,
-`role`). Switch to `core` only after each product has imported its own members into Core.
+**Core is the only source of members.** `GET /v1/internal/users/by-sub/:sub` returns the organisations the person owns (`isOwner: true`,
+`role: "owner"`) and those where they are an active admin or member with the calling product (`isOwner: false`, `role`). (The old
+`MEMBERS_SOURCE` switch is gone.)
 
 **Invitation email:** `email_outbox` kind `member_invitation`, link `MY_DOCFLOW_URL/invite/accept#token=…`. The link (with the token) is
 removed from the stored payload once the email is sent; the admin email view never shows links.
@@ -308,6 +309,6 @@ Use the `stripe listen` secret locally. The Dashboard secret is for the deployed
 ## 9. What is not built yet
 
 The main gaps: delivering events to products (member and subscription events are written to the outbox, nothing sends them yet),
-the members UI in My DocFlow (step 1c), each product importing its members into Core and then `MEMBERS_SOURCE=core` (step 2),
+the members UI in My DocFlow (step 1c),
 ownership transfer, PostgreSQL row-level security, customer subscription management (cancel, upgrade, invoices),
 failed-payment handling, organisation settings, deployment files, and a real backend for the store's billing screens.

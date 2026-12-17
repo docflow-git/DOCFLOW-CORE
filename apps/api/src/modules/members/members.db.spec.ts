@@ -44,7 +44,19 @@ let ds: DataSource;
 let users: UsersService;
 let members: MembersService;
 let invitations: InvitationsService;
-const cfg = { source: "legacy" as const, inviteTtlDays: 7, myDocflowUrl: "https://my.docflow.test" };
+/**
+ * Stand-in for the customer realm's Keycloak admin API: `kcAccounts[email] = true` (has a password) / false (no password yet);
+ * absent = no account. `kcDown` makes every call fail. `kcEmails` records the action emails sent.
+ */
+const kcAccounts: Record<string, boolean> = {};
+let kcDown = false;
+const kcEmails: { userId: string; actions: string[]; clientId: string; redirectUri: string; lifespanSeconds: number }[] = [];
+const fakeKeycloak = {
+  findByEmail: async (email: string) => { if (kcDown) throw new Error("Keycloak unreachable"); return email in kcAccounts ? { id: `kc-${email}` } : undefined; },
+  hasPassword: async (id: string) => { if (kcDown) throw new Error("Keycloak unreachable"); return kcAccounts[id.replace(/^kc-/, "")] === true; },
+  executeActionsEmail: async (userId: string, o: { actions: string[]; clientId: string; redirectUri: string; lifespanSeconds: number }) => { kcEmails.push({ userId, ...o }); },
+};
+const cfg = { inviteTtlDays: 7, myDocflowUrl: "https://my.docflow.test", myDocflowClientId: "core-store" };
 
 interface Person { id: string; sub: string; email: string; auth: AuthUser }
 
@@ -140,7 +152,7 @@ describe("members (database)", { skip: !URL && "TEST_DATABASE_URL not set" }, ()
     ds = await new DataSource({ type: "postgres", url: URL, entities: [User], extra: { max: 10 } }).initialize();
     users = new UsersService(ds.getRepository(User));
     members = new MembersService(ds, users);
-    invitations = new InvitationsService(ds, users, cfg);
+    invitations = new InvitationsService(ds, users, cfg, fakeKeycloak as never);
     for (const [code, client] of [[KYB, KYB_CLIENT], [WS, null], [CRM, null]] as const) {
       await ds.query(
         `INSERT INTO products (code, name, tagline, category, app_url, status, default_trial_days, api_client_id)
@@ -266,13 +278,89 @@ describe("members (database)", { skip: !URL && "TEST_DATABASE_URL not set" }, ()
       assert.deepEqual({ role: joined.role, status: joined.status, products: joined.products }, { role: "member", status: "active", products: [KYB] });
       const ev = (await events(orgId)).filter((e: { payload: { user_id: string } }) => e.payload.user_id === ana.id);
       assert.deepEqual(ev.map((e: { type: string; destination: string; version: number }) => [e.type, e.destination, e.version]), [["member.added", KYB, 1]]);
-      assert.deepEqual(Object.keys(ev[0].payload).sort(), ["email", "org_id", "productRoles", "products", "role", "status", "user_id", "version"]);
+      assert.deepEqual(Object.keys(ev[0].payload).sort(), ["email", "keycloakSub", "org_id", "productRoles", "products", "role", "status", "user_id", "version"]);
+      const [{ keycloak_sub: sub }] = await ds.query(`SELECT keycloak_sub FROM users WHERE id = $1`, [ana.id]);
+      assert.equal(ev[0].payload.keycloakSub, sub, "the product links its copy to sign-in at once (no user without a sub)");
       assert.deepEqual(ev[0].payload.productRoles, [], "the product chose no roles: an empty list is forwarded as it is");
       const done = await actions(orgId);
       assert.ok(done.includes("member.invited") && done.includes("member.joined"));
 
       await fails(invitations.accept(ana.auth, token), 410, "INVITATION_ACCEPTED");
       await fails(invitations.lookup(randomBytes(32).toString("base64url")), 404, "INVITATION_NOT_FOUND");
+    });
+
+    it("lookup tells the page whether the invited email has an account (none / active / no_password), with the product roles", async () => {
+      const owner = await person("owner");
+      const orgId = await organisation(owner);
+      await subscribe(orgId, KYB, { seats: 10 });
+      const fresh = `fresh-${rand()}@acme.test`;
+      const active = `active-${rand()}@acme.test`;
+      const noPassword = `nopw-${rand()}@acme.test`;
+      kcAccounts[active] = true;
+      kcAccounts[noPassword] = false;
+      const states: Record<string, unknown> = {};
+      for (const email of [fresh, active, noPassword]) {
+        await inviteVia(owner, orgId, email, KYB, ["maker", "checker"]);
+        const looked = await invitations.lookup(await tokenFor(email)) as { accountState?: string; productRoles?: unknown };
+        states[email] = looked.accountState;
+        assert.deepEqual(looked.productRoles, { [KYB]: ["maker", "checker"] });
+      }
+      assert.deepEqual(states, { [fresh]: "none", [active]: "active", [noPassword]: "no_password" });
+
+      kcDown = true; // Keycloak unreachable: the page still works (it offers sign-in)
+      try {
+        assert.equal((await invitations.lookup(await tokenFor(active)) as { accountState?: unknown }).accountState, null);
+      } finally {
+        kcDown = false;
+      }
+    });
+
+    it("no account information for an invalid, expired, revoked or used token", async () => {
+      const owner = await person("owner");
+      const ana = await person("ana");
+      const orgId = await organisation(owner);
+      await subscribe(orgId, KYB, { seats: 10 });
+      kcAccounts[ana.email] = true;
+      await fails(invitations.lookup(randomBytes(32).toString("base64url")), 404, "INVITATION_NOT_FOUND");
+
+      const expired = await inviteVia(owner, orgId, `exp-${rand()}@acme.test`, KYB, ["maker"]);
+      const expiredToken = await tokenFor(expired.email);
+      await ds.query(`UPDATE organisation_invitations SET created_at = now() - interval '8 days', expires_at = now() - interval '1 minute' WHERE id = $1`, [expired.id]);
+      const revoked = await inviteVia(owner, orgId, `rev-${rand()}@acme.test`, KYB, ["maker"]);
+      const revokedToken = await tokenFor(revoked.email);
+      await invitations.revokeForProduct(orgId, revoked.id, KYB, owner.id);
+      await inviteVia(owner, orgId, ana.email, KYB, ["maker"]);
+      const usedToken = await tokenFor(ana.email);
+      await invitations.accept(ana.auth, usedToken);
+
+      for (const [token, status] of [[expiredToken, "expired"], [revokedToken, "revoked"], [usedToken, "accepted"]] as const) {
+        const looked = await invitations.lookup(token) as Record<string, unknown>;
+        assert.equal(looked.status, status);
+        assert.equal("accountState" in looked, false, `${status}: no accountState`);
+        assert.equal("productRoles" in looked, false, `${status}: no productRoles`);
+      }
+    });
+
+    it("set-password: only for an invited account without a password; Keycloak emails the link back to /invite/accept", async () => {
+      const owner = await person("owner");
+      const orgId = await organisation(owner);
+      await subscribe(orgId, KYB, { seats: 10 });
+      const noPassword = `nopw-${rand()}@acme.test`;
+      const active = `active-${rand()}@acme.test`;
+      const fresh = `fresh-${rand()}@acme.test`;
+      kcAccounts[noPassword] = false;
+      kcAccounts[active] = true;
+      for (const e of [noPassword, active, fresh]) await inviteVia(owner, orgId, e, KYB);
+
+      const before = kcEmails.length;
+      assert.deepEqual(await invitations.sendSetPasswordEmail(await tokenFor(noPassword)), { sent: true });
+      assert.deepEqual(kcEmails.slice(before), [{
+        userId: `kc-${noPassword}`, actions: ["UPDATE_PASSWORD"], clientId: "core-store", redirectUri: "https://my.docflow.test/invite/accept", lifespanSeconds: 72 * 3600,
+      }]);
+      await fails(invitations.sendSetPasswordEmail(await tokenFor(active)), 409, "ACCOUNT_HAS_PASSWORD");
+      await fails(invitations.sendSetPasswordEmail(await tokenFor(fresh)), 409, "ACCOUNT_NOT_FOUND");
+      await fails(invitations.sendSetPasswordEmail(randomBytes(32).toString("base64url")), 404, "INVITATION_NOT_FOUND");
+      assert.equal(kcEmails.length, before + 1, "nothing else was emailed");
     });
 
     it("accept: the signed-in email must be the invitation's, and verified", async () => {
@@ -553,7 +641,28 @@ describe("members (database)", { skip: !URL && "TEST_DATABASE_URL not set" }, ()
       await fails(ctl.members(kybUser.auth, orgId, { page: 1, limit: 50, offset: 0 }), 403);
     });
 
-    it("by-sub: MEMBERS_SOURCE=legacy is unchanged (owned only, no role field); core adds member organisations", async () => {
+    it("internal sync: a member who joined through the product's invitation is listed with its productRoles and sub; userId lists one person", async () => {
+      // The KYB bug: member.added was never delivered, so KYB's just-in-time sync is the only way it learns the roles.
+      const owner = await person("owner");
+      const ana = await person("ana");
+      const orgId = await organisation(owner);
+      await subscribe(orgId, KYB, { seats: 5 });
+      await inviteVia(owner, orgId, ana.email, KYB, ["maker"]);
+      await invitations.accept(ana.auth, await tokenFor(ana.email));
+      const ctl = new InternalMembersController(ds, invitations, members);
+      const service: AuthUser = { id: randomUUID(), realm: "customer", azp: KYB_CLIENT, roles: [] };
+      process.env.INTERNAL_CLIENTS = `${KYB_CLIENT},crm-api`;
+      const all = await ctl.members(service, orgId, { page: 1, limit: 50, offset: 0 });
+      type Item = { userId: string; productRoles: string[] | null; keycloakSub: string | null };
+      const byId = new Map((all.items as Item[]).map((i) => [i.userId, i]));
+      const [{ keycloak_sub: sub }] = await ds.query(`SELECT keycloak_sub FROM users WHERE id = $1`, [ana.id]);
+      assert.deepEqual([byId.get(ana.id)?.productRoles, byId.get(ana.id)?.keycloakSub], [["maker"], sub]);
+      assert.equal(byId.get(owner.id)?.productRoles, null, "no invitation for the product: no roles from Core");
+      const one = await ctl.members(service, orgId, { page: 1, limit: 50, offset: 0 }, ana.id);
+      assert.deepEqual([one.total, one.items.map((i: { userId: string }) => i.userId)], [1, [ana.id]]);
+    });
+
+    it("by-sub: owned organisations and those where the person is a member with the calling product (Core is the only source)", async () => {
       const owner = await person("owner");
       const ana = await person("ana");
       const orgId = await organisation(owner);
@@ -564,15 +673,8 @@ describe("members (database)", { skip: !URL && "TEST_DATABASE_URL not set" }, ()
       const service: AuthUser = { id: randomUUID(), realm: "customer", azp: KYB_CLIENT, roles: [] };
       process.env.INTERNAL_CLIENTS = `${KYB_CLIENT},crm-api`;
 
-      process.env.MEMBERS_SOURCE = "legacy";
-      const legacy = await ctl.bySub(ana.sub, service);
-      assert.deepEqual(legacy.organisations.map((o) => o.id), [anaOwn]);
-      assert.deepEqual(Object.keys(legacy.organisations[0]!).sort(), ["id", "isOwner", "name", "publicCode", "subscriptionStatus"]);
-
-      process.env.MEMBERS_SOURCE = "core";
       const core = await ctl.bySub(ana.sub, service);
       assert.deepEqual(core.organisations.map((o) => [o.id, o.isOwner, o.role, o.subscriptionStatus]), [[anaOwn, true, "owner", "none"], [orgId, false, "member", "active"]]);
-      delete process.env.MEMBERS_SOURCE;
     });
 
     it("/v1/me/organisations: owned only by default; ?role=owner,admin adds organisations where the caller is admin", async () => {

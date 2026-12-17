@@ -29,3 +29,11 @@ describe("Remove from organisation: owner only, shown only where the API allows 
     expect(leftText({ product: "kyb", live: true, limit: null, used: 9 })).toBe("Unlimited seats");
   });
 });
+
+describe("personName", () => {
+  it("an email in the name fields is not a name: falls back to the email's local part", async () => {
+    const { personName } = await import("./member-ui");
+    expect(personName({ firstName: "dev@docflow.ae", lastName: null, email: "jehaddevdocflow@gmail.com" })).toBe("jehaddevdocflow");
+    expect(personName({ firstName: "Ana", lastName: "Silva", email: "ana@acme.test" })).toBe("Ana Silva");
+  });
+});

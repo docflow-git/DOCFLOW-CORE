@@ -21,7 +21,9 @@ export const leftText = (s: Seat) => {
   return left === Infinity ? "Unlimited seats" : left === 0 ? "No seats left" : `${left} seat${left === 1 ? "" : "s"} left`;
 };
 
-export const personName = (m: Pick<Member, "firstName" | "lastName" | "email">) => [m.firstName, m.lastName].filter(Boolean).join(" ") || m.email.split("@")[0]!;
+/** The person's name; an email typed or autofilled into the name field (it happens) is not a name: then the email's local part. */
+export const personName = (m: Pick<Member, "firstName" | "lastName" | "email">) =>
+  [m.firstName, m.lastName].filter((x) => x && !x.includes("@")).join(" ") || m.email.split("@")[0]!;
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 

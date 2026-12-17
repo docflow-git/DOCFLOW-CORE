@@ -59,6 +59,17 @@ export class InvitationsController {
     return this.invitations.lookup(dto.token);
   }
 
+  /**
+   * POST /v1/invitations/set-password { token }: public, rate-limited per IP. For an invited account that has no password yet,
+   * Keycloak emails a set-password link (back to /invite/accept). 409 ACCOUNT_NOT_FOUND / ACCOUNT_HAS_PASSWORD otherwise.
+   */
+  @Post("set-password")
+  @Public()
+  @HttpCode(200)
+  setPassword(@Body() dto: InvitationTokenDto) {
+    return this.invitations.sendSetPasswordEmail(dto.token);
+  }
+
   /** POST /v1/invitations/accept { token }: signed in; the verified email must be the invitation's. */
   @Post("accept")
   @HttpCode(200)

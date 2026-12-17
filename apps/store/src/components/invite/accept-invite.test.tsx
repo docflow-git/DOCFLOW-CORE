@@ -52,19 +52,61 @@ describe("/invite/accept", () => {
     expect(await screen.findByText("This invitation was already used")).toBeTruthy();
   });
 
-  it("shows the organisation, inviter, role and products; signed out -> sign in or register with the invited email, back to /invite/accept", async () => {
+  it("card: one sentence with inviter, organisation, product and product roles; 'Invitation for' kept; no Role field", async () => {
+    render(<AcceptInvite auth={auth()} lookup={vi.fn(async () => preview({ productRoles: { kyb: ["maker", "checker_l2"] }, accountState: "active" }))} />);
+    expect(await screen.findByRole("heading", { name: "Sara Owner invited you to join Acme LLC on DocFlow KYB as Maker and Checker L2" })).toBeTruthy();
+    expect(screen.getByText("Invitation for")).toBeTruthy();
+    expect(screen.getByText("ana@acme.test")).toBeTruthy();
+    expect(screen.queryByText("Role")).toBeNull();
+    expect(screen.queryByText("Member")).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Continue"]);
+  });
+
+  const here = () => `${window.location.origin}/invite/accept`;
+
+  it("Continue, no account yet -> Keycloak registration with the invited email (locked by the theme), back to /invite/accept", async () => {
     const a = auth();
     const user = userEvent.setup();
-    render(<AcceptInvite auth={a} lookup={vi.fn(async () => preview())} />);
-    expect(await screen.findByText("Acme LLC")).toBeTruthy();
-    expect(screen.getByText("Sara Owner invited you to join")).toBeTruthy();
-    expect(screen.getByText("Member")).toBeTruthy();
-    expect(screen.getByText("on DocFlow KYB")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Sign in to accept" }));
-    expect(a.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/invite/accept`, loginHint: "ana@acme.test" });
-    await user.click(screen.getByRole("button", { name: "Create an account" }));
-    expect(a.register).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/invite/accept`, loginHint: "ana@acme.test" });
-    expect(JSON.stringify(a.login.mock.calls)).not.toContain(TOKEN);
+    render(<AcceptInvite auth={a} lookup={vi.fn(async () => preview({ accountState: "none" }))} />);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(a.register).toHaveBeenCalledWith({ redirectUri: here(), loginHint: "ana@acme.test" });
+    expect(a.login).not.toHaveBeenCalled();
+    expect(JSON.stringify(a.register.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it("Continue, account with a password (or state unknown) -> Keycloak sign in with the invited email", async () => {
+    for (const accountState of ["active", null] as const) {
+      const a = auth();
+      const user = userEvent.setup();
+      const { unmount } = render(<AcceptInvite auth={a} lookup={vi.fn(async () => preview({ accountState }))} />);
+      await user.click(await screen.findByRole("button", { name: "Continue" }));
+      expect(a.login).toHaveBeenCalledWith({ redirectUri: here(), loginHint: "ana@acme.test" });
+      expect(a.register).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it("Continue, account without a password -> set-password email, message; the next Continue signs in", async () => {
+    const a = auth();
+    const user = userEvent.setup();
+    const sendSetPassword = vi.fn(async () => undefined);
+    render(<AcceptInvite auth={a} lookup={vi.fn(async () => preview({ accountState: "no_password" }))} sendSetPassword={sendSetPassword} />);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(sendSetPassword).toHaveBeenCalledWith(TOKEN);
+    expect((await screen.findByRole("status")).textContent).toContain("We sent you an email to set your password");
+    expect(a.login).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(sendSetPassword).toHaveBeenCalledTimes(1);
+    expect(a.login).toHaveBeenCalledWith({ redirectUri: here(), loginHint: "ana@acme.test" });
+  });
+
+  it("set-password refused because the state changed meanwhile -> goes the right way instead", async () => {
+    const a = auth();
+    const user = userEvent.setup();
+    render(<AcceptInvite auth={a} lookup={vi.fn(async () => preview({ accountState: "no_password" }))}
+      sendSetPassword={vi.fn(async () => Promise.reject(new ApiError("x", 409, "ACCOUNT_HAS_PASSWORD")))} />);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(a.login).toHaveBeenCalledWith({ redirectUri: here(), loginHint: "ana@acme.test" });
   });
 
   it("signed in with another email -> explains which email, offers sign out (and comes back here); no accept button", async () => {
@@ -81,15 +123,15 @@ describe("/invite/accept", () => {
     expect(accept).not.toHaveBeenCalled();
   });
 
-  it("success: accepts with the token, removes it from storage, and sends the person to the product the invitation came from", async () => {
+  it("signed in with the invited email (back from sign-in or sign-up): accepts at once, no click, and goes to the product", async () => {
     const accept = vi.fn(async () => ({
       organisation: { id: "org-1", name: "Acme LLC" }, role: "member" as const, status: "active" as const, products: ["kyb"],
       product: { code: "kyb", name: "DocFlow KYB", appUrl: "https://kyb.docflow.test" },
     }));
     const goTo = vi.fn();
-    const user = userEvent.setup();
     render(<AcceptInvite auth={auth("Ana@Acme.test")} lookup={vi.fn(async () => preview())} accept={accept} goTo={goTo} />);
-    await user.click(await screen.findByRole("button", { name: "Join Acme LLC" }));
+    await vi.waitFor(() => expect(goTo).toHaveBeenCalled());
+    expect(accept).toHaveBeenCalledTimes(1);
     expect(accept).toHaveBeenCalledWith(TOKEN);
     expect(sessionStorage.getItem("docflow:invite-token")).toBeNull();
     expect(window.location.href).not.toContain(TOKEN);
@@ -100,25 +142,23 @@ describe("/invite/accept", () => {
   it("an old invitation without a product (sent from My DocFlow) goes to My DocFlow after accepting", async () => {
     const accept = vi.fn(async () => ({ organisation: { id: "org-1", name: "Acme LLC" }, role: "member" as const, status: "active" as const, products: ["kyb"], product: null }));
     const goTo = vi.fn();
-    const user = userEvent.setup();
     render(<AcceptInvite auth={auth("ana@acme.test")} lookup={vi.fn(async () => preview({ product: null }))} accept={accept} goTo={goTo} />);
-    await user.click(await screen.findByRole("button", { name: "Join Acme LLC" }));
-    expect(goTo).toHaveBeenCalledWith("/");
+    await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith("/"));
   });
 
   it("accept refused because it expired meanwhile (410) -> expired message", async () => {
-    const user = userEvent.setup();
     render(<AcceptInvite auth={auth("ana@acme.test")} lookup={vi.fn(async () => preview())} accept={vi.fn(async () => Promise.reject(new ApiError("x", 410, "INVITATION_EXPIRED")))} />);
-    await user.click(await screen.findByRole("button", { name: "Join Acme LLC" }));
     expect(await screen.findByText("This invitation has expired")).toBeTruthy();
   });
 
-  it("no seat left any more (409) -> plain message, can try again later", async () => {
+  it("no seat left any more (409) -> the automatic try stops with a plain message; Join tries again by hand", async () => {
     const user = userEvent.setup();
-    render(<AcceptInvite auth={auth("ana@acme.test")} lookup={vi.fn(async () => preview())}
-      accept={vi.fn(async () => Promise.reject(new ApiError("x", 409, "SEAT_LIMIT", { product: "kyb", limit: 3, used: 3 })))} />);
-    await user.click(await screen.findByRole("button", { name: "Join Acme LLC" }));
+    const accept = vi.fn(async () => Promise.reject(new ApiError("x", 409, "SEAT_LIMIT", { product: "kyb", limit: 3, used: 3 })));
+    render(<AcceptInvite auth={auth("ana@acme.test")} lookup={vi.fn(async () => preview())} accept={accept} />);
     expect((await screen.findByRole("alert")).textContent).toContain("No seats left for kyb");
+    expect(accept).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("docflow:invite-token")).toBe(TOKEN);
+    await user.click(screen.getByRole("button", { name: "Join Acme LLC" }));
+    expect(accept).toHaveBeenCalledTimes(2);
   });
 });
