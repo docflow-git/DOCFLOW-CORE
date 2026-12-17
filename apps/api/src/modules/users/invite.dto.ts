@@ -17,6 +17,11 @@ export class InviteUserDto extends ZodDto(
 export interface InviteUserResult {
   /** Core's users.id (not the Keycloak sub). */
   userId: string;
-  /** true when this call created the Keycloak account and emailed the set-password link. */
+  /** true when this call created the Keycloak account. */
   isNew: boolean;
+  /**
+   * true when Keycloak emailed the person a set-password link in this call: a new account, or an invited one that still has
+   * no password (a second invite or a resend sends a fresh link). When false, the product sends its own invitation email.
+   */
+  emailed: boolean;
 }

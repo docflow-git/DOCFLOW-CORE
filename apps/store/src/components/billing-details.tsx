@@ -140,7 +140,7 @@ function CreditsInfo() {
       </div>
 
       <p className="mt-6 text-right">
-        <a href="https://docflow.ae/terms" className="inline-flex items-center gap-0.5 rounded text-sm font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring">
+        <a href="https://www.docflow.ae/terms-conditions" className="inline-flex items-center gap-0.5 rounded text-sm font-medium text-primary outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring">
           Terms &amp; Conditions
           <ChevronRight className="size-4" aria-hidden />
         </a>

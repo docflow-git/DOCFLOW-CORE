@@ -38,12 +38,12 @@ export function StoreFooter() {
               </a>
             </li>
             <li>
-              <a href="https://docflow.ae/terms" className={link}>
+              <a href="https://www.docflow.ae/terms-conditions" className={link}>
                 Terms of Service
               </a>
             </li>
             <li>
-              <a href="https://docflow.ae/privacy" className={link}>
+              <a href="https://www.docflow.ae/privacy-policy" className={link}>
                 Privacy Policy
               </a>
             </li>

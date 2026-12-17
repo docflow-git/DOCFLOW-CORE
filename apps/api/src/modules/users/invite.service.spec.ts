@@ -13,7 +13,7 @@ const workspace = { code: "workspace", appUrl: "https://crm.docflow.ae", keycloa
 const dto = { email: "new@acme.ae", firstName: "Sara", lastName: "Hassan", redirectUri: "https://crm.docflow.ae/welcome" };
 
 /** In-memory stand-ins: a products lookup, a users table, and a Keycloak that records every change made to it. */
-function setup(o: { product?: object | null; kcUser?: KcUser; coreUserId?: string; createReturns?: string | undefined; sendFails?: boolean; insertError?: Error } = {}) {
+function setup(o: { product?: object | null; kcUser?: KcUser; hasPassword?: boolean; coreUserId?: string; createReturns?: string | undefined; sendFails?: boolean; insertError?: Error } = {}) {
   const calls: string[] = [];
   const inserted: unknown[][] = [];
   let kcUser = o.kcUser;
@@ -27,6 +27,7 @@ function setup(o: { product?: object | null; kcUser?: KcUser; coreUserId?: strin
   };
   const kc = {
     findByEmail: async () => kcUser,
+    hasPassword: async (id: string) => { calls.push(`credentials:${id}`); return o.hasPassword ?? true; },
     createCustomerUser: async (u: unknown) => {
       calls.push(`create:${JSON.stringify(u)}`);
       if ("createReturns" in o && o.createReturns === undefined) { kcUser = { id: "kc-race", email: dto.email, emailVerified: false }; return undefined; }
@@ -88,7 +89,7 @@ describe("InviteService.invite", () => {
 
   it("new person: creates the account, emails UPDATE_PASSWORD only (email code on first sign-in) for 72h, adds the Core row", async () => {
     const { svc, calls, inserted } = setup();
-    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: true });
+    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: true, emailed: true });
     assert.equal(calls[1], `create:${JSON.stringify({ email: dto.email, firstName: "Sara", lastName: "Hassan" })}`);
     assert.deepEqual(INVITE_ACTIONS, ["UPDATE_PASSWORD"]);
     assert.equal(INVITE_LIFESPAN_SECONDS, 259200);
@@ -98,13 +99,13 @@ describe("InviteService.invite", () => {
 
   it("existing Keycloak user: nothing changes in Keycloak, isNew is false, the Core row is created if missing", async () => {
     const { svc, calls, inserted } = setup({ kcUser: { id: "kc-old", email: dto.email, emailVerified: true } });
-    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: false });
+    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: false, emailed: false });
     assert.ok(!calls.some((c) => /^(create|email|delete):/.test(c)), calls.join("|"));
     assert.deepEqual(inserted[0], ["kc-old", dto.email, true, "Sara", "Hassan"]);
   });
   it("existing user with a Core row: the row is returned as it is, nothing is written", async () => {
     const { svc, calls, inserted } = setup({ kcUser: { id: "kc-old", email: dto.email }, coreUserId: "core-123" });
-    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-123", isNew: false });
+    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-123", isNew: false, emailed: false });
     assert.equal(inserted.length, 0);
     assert.ok(!calls.some((c) => /^(create|email|delete):/.test(c)));
   });
@@ -117,14 +118,28 @@ describe("InviteService.invite", () => {
   });
   it("two invites racing for the same address: the loser treats the person as existing and sends nothing", async () => {
     const { svc, calls } = setup({ createReturns: undefined });
-    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: false });
+    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: false, emailed: false });
     assert.ok(!calls.some((c) => c.startsWith("email:")));
   });
   it("an email already used by another Core account is a 409", async () => {
     const err = Object.assign(new QueryFailedError("q", [], { code: "23505" } as never), { driverError: { code: "23505" } });
     await assert.rejects(setup({ insertError: err }).svc.invite(caller, dto), ConflictException);
   });
-  it("the reply holds only userId and isNew (never a link)", async () => {
-    assert.deepEqual(Object.keys(await setup().svc.invite(caller, dto)).sort(), ["isNew", "userId"]);
+  it("the reply holds only userId, isNew and emailed (never a link)", async () => {
+    assert.deepEqual(Object.keys(await setup().svc.invite(caller, dto)).sort(), ["emailed", "isNew", "userId"]);
+  });
+
+  it("invited before but no password yet: a fresh 72h set-password link is emailed, the account is kept as it is", async () => {
+    const { svc, calls, inserted } = setup({ kcUser: { id: "kc-pending", email: dto.email, emailVerified: false }, hasPassword: false });
+    assert.deepEqual(await svc.invite(caller, dto), { userId: "core-new", isNew: false, emailed: true });
+    assert.ok(calls.includes("credentials:kc-pending"));
+    assert.ok(calls.includes(`email:kc-pending:${JSON.stringify({ actions: INVITE_ACTIONS, clientId: "crm-web", redirectUri: dto.redirectUri, lifespanSeconds: 259200 })}`));
+    assert.ok(!calls.some((c) => /^(create|delete):/.test(c)), calls.join("|"));
+    assert.equal(inserted.length, 1);
+  });
+  it("no password yet and the email fails: the error is raised and the existing account is not deleted", async () => {
+    const { svc, calls } = setup({ kcUser: { id: "kc-pending", email: dto.email }, hasPassword: false, sendFails: true });
+    await assert.rejects(svc.invite(caller, dto), /smtp down/);
+    assert.ok(!calls.some((c) => c.startsWith("delete:")));
   });
 });

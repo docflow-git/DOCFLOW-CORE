@@ -45,7 +45,9 @@ export class InternalUsersController {
    *
    * Invite a person to DocFlow on behalf of a product (today: the CRM). Finds the Keycloak user by email; if there is none it
    * creates one (no password) and Keycloak emails a 72-hour link to set a password. The email is verified with the code
-   * Keycloak asks for on the first sign-in. An existing Keycloak user is left untouched. The reply never contains a link.
+   * Keycloak asks for on the first sign-in. An existing Keycloak user is left untouched, except that one who still has no
+   * password (invited earlier, never finished) is emailed a fresh link. `emailed` says whether Keycloak sent an email. The
+   * reply never contains a link.
    *
    * @deprecated Only the CRM uses this; it must move to the token-link flow (see CORE-GUIDE.md, "Invites"). Do not use it
    * for new products.

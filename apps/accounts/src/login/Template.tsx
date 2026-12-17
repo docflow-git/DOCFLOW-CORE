@@ -62,6 +62,17 @@ export default function Template(props: Props) {
     document.title = documentTitle ?? (realm.displayName || realm.name);
   }, [documentTitle, realm.displayName, realm.name]);
 
+  // Keycloak's authChecker.js (loaded by useInitialize) polls for the session cookie and, once it appears while this
+  // page is still open, sends the browser to "login in other tabs" (ends in authentication_expired). It stops on a form
+  // submit, but only for forms present when it loads, and ours render later; it also stops on "beforeunload".
+  // Without this, a client app that takes over 2 s to answer its callback (e.g. DocFlow Suite on auth.docflow.ae)
+  // loses the sign-in.
+  useEffect(() => {
+    const stopSessionPolling = () => window.dispatchEvent(new Event("beforeunload"));
+    document.addEventListener("submit", stopSessionPolling, true);
+    return () => document.removeEventListener("submit", stopSessionPolling, true);
+  }, []);
+
   useEffect(() => {
     const html = document.documentElement;
     html.lang = lang;

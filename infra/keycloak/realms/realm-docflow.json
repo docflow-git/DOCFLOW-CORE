@@ -28,6 +28,7 @@
 "ssoSessionIdleTimeoutRememberMe": 604800,
 "ssoSessionMaxLifespanRememberMe": 2592000,
 "editUsernameAllowed": false,
+  "actionTokenGeneratedByUserLifespan": 3600,
   "emailTheme": "docflow-email",
   "registrationFlow": "docflow registration",
   "browserFlow": "browser-with-session-limit",
@@ -89,7 +90,8 @@
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 50,
-          "userSetupAllowed": false
+          "userSetupAllowed": false,
+          "authenticatorConfig": "docflow always set password on register form"
         },
         {
           "authenticator": "registration-terms-and-conditions",
@@ -339,7 +341,7 @@
     {
       "alias": "docflow-session-limit-browser",
       "config": {
-        "userRealmLimit": "1",
+        "userRealmLimit": "2",
         "userClientLimit": "0",
         "behavior": "Terminate oldest session",
         "errorMessage": "Your account was signed in on another device."
@@ -348,7 +350,7 @@
     {
       "alias": "docflow-session-limit-reset",
       "config": {
-        "userRealmLimit": "1",
+        "userRealmLimit": "2",
         "userClientLimit": "0",
         "behavior": "Terminate oldest session",
         "errorMessage": "Your account was signed in on another device."
@@ -359,11 +361,18 @@
       "config": {
         "credentials": "webauthn-passwordless"
       }
+    },
+    {
+      "alias": "docflow always set password on register form",
+      "config": {
+        "always_set_password_on_register_form": "true"
+      }
     }
   ],
   "attributes": {
     "userProfileEnabled": "true",
-    "adminEventsExpiration": "31536000"
+    "adminEventsExpiration": "31536000" ,
+    "actionTokenGeneratedByUserLifespan.verify-email": "86400"
   },
   "userProfile": {
     "attributes": [
@@ -484,6 +493,7 @@
   "clients": [
     {
       "clientId": "core-store",
+      "baseUrl": "$(env:CORE_STORE_URL:-http://localhost:3003)/",
       "name": "DocFlow Core Store",
       "enabled": true,
       "publicClient": true,
@@ -522,6 +532,7 @@
     },
     {
       "clientId": "core-website",
+      "baseUrl": "$(env:CORE_WEBSITE_URL:-http://localhost:3010)/",
       "name": "DocFlow Website",
       "enabled": true,
       "publicClient": true,
@@ -560,6 +571,7 @@
     },
     {
       "clientId": "core-accounts",
+      "baseUrl": "$(env:CORE_ACCOUNTS_URL:-http://localhost:5182)/",
       "name": "DocFlow Core Accounts",
       "enabled": true,
       "publicClient": true,
@@ -613,6 +625,7 @@
     },
     {
       "clientId": "kyb-web",
+      "baseUrl": "$(env:KYB_WEB_URL:-http://localhost:5174)/",
       "name": "DocFlow KYB Web",
       "enabled": true,
       "publicClient": true,
@@ -691,6 +704,7 @@
     },
     {
       "clientId": "crm-web",
+      "baseUrl": "$(env:CRM_WEB_URL:-http://localhost:5179)/",
       "name": "DocFlow CRM Web",
       "enabled": true,
       "publicClient": true,
@@ -770,7 +784,37 @@
     },
     {
       "clientId": "admin-cli",
-      "directAccessGrantsEnabled": false
+      "directAccessGrantsEnabled": false 
+    },
+    {
+      "clientId": "docflow-suite",
+      "name": "DocFlow Suite (ERP)",
+      "description": "Frappe sites sign in with 'DocFlow Account' (docflow_core/keycloak.py). One redirect URI per site address; add a site by setting the next DOCFLOW_SUITE_URL_n.",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "frontchannelLogout": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "$(env:DOCFLOW_SUITE_SECRET)",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "$(env:DOCFLOW_SUITE_URL_1:-http://localhost:8000)/api/method/frappe.integrations.oauth2_logins.custom/docflow_account",
+        "$(env:DOCFLOW_SUITE_URL_2:-http://localhost:8000)/api/method/frappe.integrations.oauth2_logins.custom/docflow_account",
+        "$(env:DOCFLOW_SUITE_URL_3:-http://localhost:8000)/api/method/frappe.integrations.oauth2_logins.custom/docflow_account",
+        "$(env:DOCFLOW_SUITE_URL_4:-http://localhost:8000)/api/method/frappe.integrations.oauth2_logins.custom/docflow_account"
+      ],
+      "webOrigins": [
+        "$(env:DOCFLOW_SUITE_URL_1:-http://localhost:8000)",
+        "$(env:DOCFLOW_SUITE_URL_2:-http://localhost:8000)",
+        "$(env:DOCFLOW_SUITE_URL_3:-http://localhost:8000)",
+        "$(env:DOCFLOW_SUITE_URL_4:-http://localhost:8000)"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "$(env:DOCFLOW_SUITE_URL_1:-http://localhost:8000)/*##$(env:DOCFLOW_SUITE_URL_2:-http://localhost:8000)/*##$(env:DOCFLOW_SUITE_URL_3:-http://localhost:8000)/*##$(env:DOCFLOW_SUITE_URL_4:-http://localhost:8000)/*"
+      }
     }
   ],
   "users": [

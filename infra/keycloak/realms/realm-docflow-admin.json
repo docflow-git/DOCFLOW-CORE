@@ -1,5 +1,6 @@
 {
   "realm": "docflow-admin",
+  "actionTokenGeneratedByUserLifespan": 3600,
   "displayName": "DocFlow Admin",
   "loginTheme": "docflow",
   "enabled": true,
@@ -81,6 +82,7 @@
   "clients": [
     {
       "clientId": "core-admin",
+      "baseUrl": "$(env:CORE_ADMIN_URL:-http://localhost:5180)/",
       "name": "DocFlow Core Admin",
       "enabled": true,
       "publicClient": true,
