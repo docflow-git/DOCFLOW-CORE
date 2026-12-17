@@ -182,8 +182,10 @@ export interface KybCart {
 }
 
 export interface Cart {
-  /** The organization selected in the header: the cart, billing and invoices follow it. */
+  /** The organization selected in the header: the cart, billing and invoices follow it. Its name, for display. */
   org: string;
+  /** Its id (the switcher selects by id). */
+  orgId?: string;
   suite?: SuiteCart;
   kyb?: KybCart;
   einvoicing?: { plan: string };

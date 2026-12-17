@@ -2,46 +2,52 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ALL_PRODUCTS_URL, fetchMe, OPEN_TO_NON_OWNERS } from "@/lib/account";
+import { ALL_PRODUCTS_URL, OPEN_TO_NON_OWNERS } from "@/lib/account";
+import { captureInviteToken, INVITE_PATH } from "@/lib/invite-token";
 import { initAuth } from "@/lib/keycloak";
+import { loadOrganisations } from "@/lib/orgs";
 
 type Gate = "loading" | "ready" | "error";
 
 /**
- * Renders children only once the visitor is signed in (redirects to Keycloak otherwise).
- * My Dashboard is for organisation owners only: a signed-in user who owns no organisation (GET /v1/me isOwner = false) is
- * sent to the website's All products page instead of seeing an error. /organisations/new stays open to them, so they can
- * create their first organisation.
+ * Renders children only once the visitor may see the page.
+ *  - /invite/accept: open without sign-in (the invitation is shown first). Its #token is moved to sessionStorage and removed
+ *    from the address bar BEFORE Keycloak starts, so it never ends up in a redirect_uri or any other URL.
+ *  - /organisations/new: any signed-in user (to create their first organisation).
+ *  - everything else: signed in AND a member (owner, admin or member) of at least one organisation; anyone else is sent to the
+ *    website's All products page. Which pages a role sees is the sidebar's job; the API enforces it either way.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const open = OPEN_TO_NON_OWNERS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const invite = pathname === INVITE_PATH;
+  const open = invite || OPEN_TO_NON_OWNERS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const [gate, setGate] = useState<Gate>("loading");
-  const ownerVerified = useRef(false);
+  const memberVerified = useRef(false);
 
   useEffect(() => {
     let alive = true;
-    // Moving from an open page (e.g. /organisations/new) to a dashboard page: check ownership before showing it.
-    if (!open && !ownerVerified.current) setGate("loading");
-    initAuth()
+    if (invite) captureInviteToken(); // first, before anything talks to Keycloak
+    // Moving from an open page (e.g. /organisations/new) to a dashboard page: check membership before showing it.
+    if (!open && !memberVerified.current) setGate("loading");
+    initAuth({ checkOnly: invite })
       .then(async (ok) => {
-        if (!ok || !alive) return;
-        if (open) return setGate("ready");
-        const me = await fetchMe();
         if (!alive) return;
-        if (me.isOwner) {
-          ownerVerified.current = true;
+        if (open) return setGate("ready");
+        if (!ok) return;
+        const orgs = await loadOrganisations();
+        if (!alive) return;
+        if (orgs.length > 0) {
+          memberVerified.current = true;
           setGate("ready");
-        }
-        else window.location.replace(ALL_PRODUCTS_URL);
+        } else window.location.replace(ALL_PRODUCTS_URL);
       })
       .catch(() => alive && setGate("error"));
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, invite]);
 
-  // Sign-in (Keycloak) or GET /v1/me never answering used to leave a blank page: say so after a while instead.
+  // Sign-in (Keycloak) or the API never answering used to leave a blank page: say so after a while instead.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (gate !== "loading") return setSlow(false);

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Plus, ShieldCheck } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { aed, KYB_ADDON, num, VAT_RATE } from "@/lib/cart";
-import { useSelectedOrg } from "@/lib/orgs";
+import { getMembers, type Seat } from "@/lib/members";
+import { useCurrentOrg, useSelectedOrg } from "@/lib/orgs";
 import { DashboardShell } from "../dashboard-shell";
 import { Stepper } from "./product-flows";
 import { btnOutline, btnPrimary, CheckList, InfoStrip, Panel, Pill, PurchaseFrame, Split, textLink, type PillTone } from "./ui";
@@ -218,21 +219,45 @@ export function EinvoicingOnboarding() {
 
 /* ---------- Subscriptions and renewals ---------- */
 
-type SubRow = { product: string; plan: string; status: string; tone: PillTone; billing: string; next: string; actions: { label: string; href?: string; primary?: boolean }[]; failed?: boolean };
+/** `code`: the product's code in Core, to show its real seat use (GET /v1/organisations/:id/members -> seats). */
+type SubRow = { product: string; code?: string; plan: string; status: string; tone: PillTone; billing: string; next: string; actions: { label: string; href?: string; primary?: boolean }[]; failed?: boolean };
 
 const SUBSCRIPTIONS: SubRow[] = [
-  { product: "DocFlow Suite", plan: "ERP Advanced + HR Core + Inventory Core", status: "Active", tone: "success", billing: "Monthly", next: "10 Jan 2027", actions: [{ label: "Manage", href: "/products/suite/modules" }, { label: "Upgrade", href: "/products/suite/plan" }] },
-  { product: "DocFlow KYB", plan: "KYB Core + 2 add-ons", status: "Active", tone: "success", billing: "Monthly", next: "10 Jan 2027", actions: [{ label: "Add capacity", href: "/subscriptions/kyb" }, { label: "Cancel" }] },
-  { product: "DocFlow E-invoicing", plan: "Business", status: "Onboarding required", tone: "warning", billing: "Annual", next: "10 Dec 2027", actions: [{ label: "Complete onboarding", href: "/products/e-invoicing/onboarding", primary: true }] },
-  { product: "DocFlow Workspace", plan: "CRM workspace", status: "Pre-ordered", tone: "violet", billing: "Monthly", next: "On activation", actions: [{ label: "View terms", href: "/products/workspace" }, { label: "Cancel pre-order" }] },
+  { product: "DocFlow Suite", code: "suite", plan: "ERP Advanced + HR Core + Inventory Core", status: "Active", tone: "success", billing: "Monthly", next: "10 Jan 2027", actions: [{ label: "Manage", href: "/products/suite/modules" }, { label: "Upgrade", href: "/products/suite/plan" }] },
+  { product: "DocFlow KYB", code: "kyb", plan: "KYB Core + 2 add-ons", status: "Active", tone: "success", billing: "Monthly", next: "10 Jan 2027", actions: [{ label: "Add capacity", href: "/subscriptions/kyb" }, { label: "Cancel" }] },
+  { product: "DocFlow E-invoicing", code: "einvoice", plan: "Business", status: "Onboarding required", tone: "warning", billing: "Annual", next: "10 Dec 2027", actions: [{ label: "Complete onboarding", href: "/products/e-invoicing/onboarding", primary: true }] },
+  { product: "DocFlow Workspace", code: "workspace", plan: "CRM workspace", status: "Pre-ordered", tone: "violet", billing: "Monthly", next: "On activation", actions: [{ label: "View terms", href: "/products/workspace" }, { label: "Cancel pre-order" }] },
 ];
 const EXAMPLES: SubRow[] = [
   { product: "Example subscription", plan: "DocFlow Suite Core", status: "Payment failed", tone: "danger", billing: "Monthly", next: "Due since 1 Dec 2026", actions: [{ label: "Retry payment", primary: true }, { label: "Update card" }], failed: true },
   { product: "Example subscription", plan: "DocFlow E-invoicing Startup", status: "Expired", tone: "muted", billing: "Annual", next: "Expired 30 Nov 2026", actions: [{ label: "Renew", href: "/products/e-invoicing", primary: true }] },
 ];
 
+/** Seat use per product of the selected organisation, from Core. null while loading or when it could not be read. */
+function useSeats(): Record<string, Seat> | null {
+  const current = useCurrentOrg();
+  const [seats, setSeats] = useState<Record<string, Seat> | null>(null);
+  useEffect(() => {
+    setSeats(null);
+    if (!current) return;
+    let alive = true;
+    getMembers(current.id)
+      .then((r) => alive && setSeats(Object.fromEntries(r.seats.map((s) => [s.product, s]))))
+      .catch(() => alive && setSeats({}));
+    return () => { alive = false; };
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return seats;
+}
+
+/** "used / included seats", e.g. "4 / 5 seats" or "7 seats · unlimited"; "—" when the product has no live subscription. */
+export function seatCell(seat: Seat | undefined): string {
+  if (!seat || !seat.live) return "—";
+  return seat.limit === null ? `${seat.used} seat${seat.used === 1 ? "" : "s"} · unlimited` : `${seat.used} / ${seat.limit} seats`;
+}
+
 export function SubscriptionsRenewals() {
   const org = useSelectedOrg();
+  const seats = useSeats();
 
   const row = (s: SubRow, i: number) => (
     <tr key={`${s.product}-${i}`} className={cn("border-t border-border", s.failed && "bg-destructive-soft/50")}>
@@ -240,6 +265,7 @@ export function SubscriptionsRenewals() {
       <td className="px-4 py-3">{s.plan}</td>
       <td className="px-4 py-3"><Pill tone={s.tone}>{s.status}</Pill></td>
       <td className="px-4 py-3">{s.billing}</td>
+      <td className="whitespace-nowrap px-4 py-3" data-seats={s.code}>{s.code ? (seats ? seatCell(seats[s.code]) : "…") : "—"}</td>
       <td className="px-4 py-3">{s.next}</td>
       <td className="px-4 py-3">
         <div className="flex flex-wrap gap-2">
@@ -281,12 +307,12 @@ export function SubscriptionsRenewals() {
         <table className="w-full min-w-[860px] border-collapse text-sm">
           <thead>
             <tr className="bg-muted text-left text-xs text-muted-foreground">
-              {["Product", "Plan", "Status", "Billing", "Next payment", "Action"].map((h) => <th key={h} className="px-4 py-3 font-normal">{h}</th>)}
+              {["Product", "Plan", "Status", "Billing", "Seats", "Next payment", "Action"].map((h) => <th key={h} className="px-4 py-3 font-normal">{h}</th>)}
             </tr>
           </thead>
           <tbody>
             {SUBSCRIPTIONS.map(row)}
-            <tr className="border-t border-border bg-muted"><td colSpan={6} className="px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Examples of other states</td></tr>
+            <tr className="border-t border-border bg-muted"><td colSpan={7} className="px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Examples of other states</td></tr>
             {EXAMPLES.map(row)}
           </tbody>
         </table>

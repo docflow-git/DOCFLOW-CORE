@@ -11,7 +11,8 @@ import { buildRateLimitConfig } from "../../config/rate-limit.config";
 import authConfig from "../../modules/auth/auth.config";
 import { AuthModule } from "../../modules/auth/auth.module";
 import { KeycloakJwtService } from "../../modules/auth/keycloak-jwt.service";
-import { InviteLimit, OrgCreateLimit } from "../decorators/rate-limit.decorator";
+import { BILLING_LIMIT_KEY, BillingLimit, InviteLimit, OrgCreateLimit } from "../decorators/rate-limit.decorator";
+import { CheckoutController } from "../../modules/checkout/checkout.controller";
 import rateLimitConfig from "../../config/rate-limit.config";
 
 const ISS = {
@@ -61,6 +62,19 @@ class HealthStubController {
   @Get() live() { return { status: "ok" }; }
 }
 
+/** Same decorator as the real POST /v1/checkout/sessions (the real controller needs Stripe and the database). */
+@Controller({ path: "checkout", version: "1" })
+class CheckoutStubController {
+  @Post("sessions") @BillingLimit() create() { return { ok: true }; }
+}
+
+@Public()
+@SkipThrottle()
+@Controller({ path: "stripe/webhook", version: "1" })
+class WebhookStubController {
+  @Post() handle() { return { received: true }; }
+}
+
 @Public()
 @Controller({ path: "open", version: "1" })
 class OpenController {
@@ -79,7 +93,7 @@ async function start(env: Record<string, string> = {}) {
   try {
     const mod = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [authConfig, rateLimitConfig] }), AuthModule],
-      controllers: [ThingsController, InternalController, InviteStubController, AdminController, HealthStubController, OpenController],
+      controllers: [ThingsController, InternalController, InviteStubController, AdminController, HealthStubController, OpenController, CheckoutStubController, WebhookStubController],
       providers: [...GLOBAL_GUARDS],
     })
       .overrideProvider(KeycloakJwtService)
@@ -224,7 +238,114 @@ describe("rate limiting (memory store)", () => {
   });
 });
 
+describe("per-IP limit before authentication (RL_IP_PER_MIN)", () => {
+  it("the 301st request with a bad token from one IP gets 429, not 401", async () => {
+    const { call } = await start();
+    for (let i = 1; i <= 300; i++) assert.equal((await call("GET", "/v1/things", "bad-token")).status, 401, `request ${i}`);
+    const res = await call("GET", "/v1/things", "bad-token");
+    assert.equal(res.status, 429);
+    assert.ok(Number(res.headers.get("retry-after")) >= 1);
+    assert.equal(res.headers.get("ratelimit-limit"), "300");
+    assert.equal(res.headers.get("ratelimit-remaining"), "0");
+    const body = (await res.json()) as Record<string, string>;
+    assert.equal(body.error, "too_many_requests");
+    assert.equal(body.requestId, res.headers.get("x-request-id"));
+  });
+
+  it("counts requests with no token, and the block then applies to every route from that IP", async () => {
+    const { call } = await start({ RL_IP_PER_MIN: "3" });
+    for (let i = 0; i < 3; i++) assert.equal((await call("POST", "/v1/things")).status, 401);
+    assert.equal((await call("POST", "/v1/things")).status, 429);
+    assert.equal((await call("GET", "/v1/admin/ping", "admin:s1")).status, 429, "a valid token from the same IP is blocked too");
+    assert.equal((await call("GET", "/v1/open")).status, 429);
+  });
+
+  it("valid requests count towards it as well, and RL_IP_PER_MIN changes it", async () => {
+    const { call } = await start({ RL_IP_PER_MIN: "2" });
+    assert.equal((await call("GET", "/v1/things", "user:alice")).status, 200);
+    assert.equal((await call("GET", "/v1/things", "user:bob")).status, 200);
+    assert.equal((await call("GET", "/v1/things", "user:carol")).status, 429);
+  });
+
+  it("/health and the Stripe webhook are never limited", async () => {
+    const { call } = await start({ RL_IP_PER_MIN: "1", RL_ANON_PER_MIN: "1" });
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await call("GET", "/health")).status, 200);
+      assert.equal((await call("POST", "/v1/stripe/webhook")).status, 201);
+    }
+  });
+
+  it("successful responses keep the per-user headers, not the IP ones", async () => {
+    const { call } = await start();
+    const res = await call("POST", "/v1/things", "user:alice");
+    assert.equal(res.headers.get("ratelimit-limit"), "60");
+  });
+
+  it("RATE_LIMIT_ENABLED=false turns it off too", async () => {
+    const { call } = await start({ RATE_LIMIT_ENABLED: "false", RL_IP_PER_MIN: "1" });
+    for (let i = 0; i < 5; i++) assert.equal((await call("GET", "/v1/things", "bad-token")).status, 401);
+  });
+});
+
+describe("@BillingLimit on checkout", () => {
+  it("POST /v1/checkout/sessions carries @BillingLimit()", () => {
+    assert.equal(Reflect.getMetadata(BILLING_LIMIT_KEY, CheckoutController.prototype.create), true);
+  });
+
+  it("the 11th checkout in a minute is 429, per user, without blocking the user's other writes", async () => {
+    const { call } = await start();
+    for (let i = 1; i <= 10; i++) assert.equal((await call("POST", "/v1/checkout/sessions", "user:alice")).status, 201, `checkout ${i}`);
+    const res = await call("POST", "/v1/checkout/sessions", "user:alice");
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("ratelimit-limit"), "10");
+    assert.equal((await call("POST", "/v1/checkout/sessions", "user:bob")).status, 201, "another user has their own counter");
+    assert.equal((await call("POST", "/v1/things", "user:alice")).status, 201, "other writes still work");
+  });
+
+  it("RL_BILLING_PER_MIN changes the cap", async () => {
+    const { call } = await start({ RL_BILLING_PER_MIN: "1" });
+    assert.equal((await call("POST", "/v1/checkout/sessions", "user:alice")).status, 201);
+    assert.equal((await call("POST", "/v1/checkout/sessions", "user:alice")).status, 429);
+  });
+});
+
 describe("rate limit config", () => {
+  const prod = (env: Record<string, string>) => buildRateLimitConfig({ NODE_ENV: "production", ...env } as NodeJS.ProcessEnv);
+
+  it("production refuses to start without the redis store", () => {
+    assert.throws(() => prod({ TRUST_PROXY: "1" }), /RATE_LIMIT_STORE: must be redis/);
+    assert.throws(() => prod({ RATE_LIMIT_STORE: "memory", TRUST_PROXY: "1" }), /RATE_LIMIT_STORE: must be redis/);
+    assert.throws(() => prod({ RATE_LIMIT_STORE: "redis", TRUST_PROXY: "1" }), /REDIS_URL/);
+  });
+
+  it("production refuses TRUST_PROXY unset, false or true: it must be a hop count", () => {
+    const redis = { RATE_LIMIT_STORE: "redis", REDIS_URL: "redis://x:1" };
+    assert.throws(() => prod(redis), /TRUST_PROXY: must be the number of proxy hops/);
+    assert.throws(() => prod({ ...redis, TRUST_PROXY: "false" }), /TRUST_PROXY/);
+    assert.throws(() => prod({ ...redis, TRUST_PROXY: "true" }), /TRUST_PROXY/);
+    assert.throws(() => prod({ ...redis, TRUST_PROXY: "0" }), /TRUST_PROXY/);
+  });
+
+  it("production starts with redis + REDIS_URL + a hop count", () => {
+    const cfg = prod({ RATE_LIMIT_STORE: "redis", REDIS_URL: "redis://x:1", TRUST_PROXY: "2" });
+    assert.equal(cfg.store, "redis");
+    assert.equal(cfg.trustProxy, 2);
+  });
+
+  it("other environments keep the dev defaults (memory, TRUST_PROXY=false)", () => {
+    for (const NODE_ENV of ["development", "staging", "test"]) {
+      const cfg = buildRateLimitConfig({ NODE_ENV } as NodeJS.ProcessEnv);
+      assert.equal(cfg.store, "memory");
+      assert.equal(cfg.trustProxy, false);
+    }
+  });
+
+  it("RL_IP_PER_MIN defaults to 300 and must be positive", () => {
+    assert.equal(buildRateLimitConfig({} as NodeJS.ProcessEnv).limits.ipPerMin, 300);
+    assert.equal(buildRateLimitConfig({ RL_IP_PER_MIN: "50" } as NodeJS.ProcessEnv).limits.ipPerMin, 50);
+    assert.throws(() => buildRateLimitConfig({ RL_IP_PER_MIN: "0" } as NodeJS.ProcessEnv), /RL_IP_PER_MIN/);
+  });
+
   it("requires REDIS_URL only when the store is redis", () => {
     assert.equal(buildRateLimitConfig({} as NodeJS.ProcessEnv).store, "memory");
     assert.throws(() => buildRateLimitConfig({ RATE_LIMIT_STORE: "redis" } as NodeJS.ProcessEnv), /REDIS_URL/);

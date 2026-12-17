@@ -11,6 +11,8 @@ import { ProductsPage } from '@/features/products';
 import { AuditLogPage } from '@/features/audit-log';
 import { OutboxPage } from '@/features/outbox';
 import { TransactionsPage } from '@/features/transactions';
+import { BankTransfersPage } from '@/features/bank-transfers';
+import { CouponsPage } from '@/features/coupons';
 
 export const router = createBrowserRouter([
   {
@@ -23,6 +25,8 @@ export const router = createBrowserRouter([
       { path: '/products', element: <ProductsPage /> },
       { path: '/plans', element: <PlansPage /> },
       { path: '/transactions', element: <TransactionsPage /> },
+      { path: '/bank-transfers', element: <BankTransfersPage /> },
+      { path: '/coupons', element: <CouponsPage /> },
       { path: '/outbox', element: <OutboxPage /> },
       { path: '/audit-log', element: <AuditLogPage /> },
       { path: '/settings', element: <SettingsPage /> },

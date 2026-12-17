@@ -1,6 +1,6 @@
 import type { EntityManager } from "typeorm";
 
-export type OutboxAggregate = "subscription" | "organisation" | "user";
+export type OutboxAggregate = "subscription" | "organisation" | "user" | "member";
 
 export interface OutboxEventInput {
   eventType: string;
@@ -15,7 +15,7 @@ export interface OutboxEventInput {
 }
 
 /**
- * The only way events get into `outbox_events`, for subscriptions, organisations and users alike.
+ * The only way events get into `outbox_events`, for subscriptions, organisations, users and members alike.
  * A missing or non-positive version is refused here with a clear message, instead of the database's "not-null" error,
  * so a caller that read the version from the wrong place (see firstRow) fails in its own tests.
  */

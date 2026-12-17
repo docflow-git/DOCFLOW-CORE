@@ -20,10 +20,22 @@ const schema = z
     RL_INVITE_PER_MIN: perMinute(60),
     RL_ADMIN_PER_MIN: perMinute(120),
     RL_ANON_PER_MIN: perMinute(30),
+    RL_IP_PER_MIN: perMinute(300),
+    NODE_ENV: optional(z.string().optional()),
   })
   .superRefine((env, ctx) => {
     if (env.RATE_LIMIT_STORE === "redis" && !env.REDIS_URL) {
       ctx.addIssue({ code: "custom", path: ["REDIS_URL"], message: "required when RATE_LIMIT_STORE=redis" });
+    }
+    // Production must share counters across instances (redis) and read the real client IP behind the load balancer
+    // (a hop count: `true` trusts any X-Forwarded-For a client sends, `false` sees only the proxy's IP).
+    if (env.NODE_ENV === "production") {
+      if (env.RATE_LIMIT_STORE !== "redis") {
+        ctx.addIssue({ code: "custom", path: ["RATE_LIMIT_STORE"], message: "must be redis when NODE_ENV=production" });
+      }
+      if (typeof env.TRUST_PROXY !== "number") {
+        ctx.addIssue({ code: "custom", path: ["TRUST_PROXY"], message: "must be the number of proxy hops (e.g. 1) when NODE_ENV=production" });
+      }
     }
   });
 
@@ -51,6 +63,7 @@ export function buildRateLimitConfig(source: NodeJS.ProcessEnv = process.env) {
       invitePerMin: env.RL_INVITE_PER_MIN,
       adminPerMin: env.RL_ADMIN_PER_MIN,
       anonPerMin: env.RL_ANON_PER_MIN,
+      ipPerMin: env.RL_IP_PER_MIN,
     },
   };
 }

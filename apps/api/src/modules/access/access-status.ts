@@ -47,3 +47,14 @@ export function accessEndsAt(status: SubscriptionStatus | null | undefined, tria
   if (!status) return null;
   return status === "trialing" ? trialEnd : currentPeriodEnd;
 }
+
+/**
+ * "Live": the organisation may use the product right now. The ONE definition used for the members backfill, the seat check
+ * and the owner's products. past_due is live on purpose (accessStatus maps it to "active"): Stripe is still retrying, and the
+ * grace period must not cost anyone their seat. An expired trial, canceled, unpaid, paused, incomplete or no subscription is not live.
+ */
+export const LIVE_ACCESS_STATUSES: readonly AccessStatus[] = ["trialing", "active"];
+
+export function isLiveAccess(status: AccessStatus): boolean {
+  return LIVE_ACCESS_STATUSES.includes(status);
+}

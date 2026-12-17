@@ -6,7 +6,9 @@ import type { AuthUser } from "../../modules/auth/auth.types";
 import { KeycloakJwtService } from "../../modules/auth/keycloak-jwt.service";
 import { ROLES_KEY } from "../../modules/auth/roles.decorator";
 
-const ADMIN_ROUTE = /^\/(api\/)?(v1\/)?admin(\/|$)/;
+// Case-insensitive on purpose: Express matches routes regardless of case, so /API/V1/ADMIN/... still reaches an admin
+// controller and must be treated as an admin route here too (covered by jwt-auth.guard.spec.ts).
+const ADMIN_ROUTE = /^\/(api\/)?(v1\/)?admin(\/|$)/i;
 const DEFAULT_ADMIN_ROLES = ["platform_admin", "support"];
 
 /**
