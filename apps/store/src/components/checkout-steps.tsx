@@ -5,13 +5,17 @@ import { cn } from "@docflow/ui";
 
 export const CHECKOUT_STEPS = ["Plan", "Payment"] as const;
 
-/** Sub-bar under the navbar: back link on the left, Plan > Payment progress in the middle. */
-export function CheckoutSteps({ current, backLabel }: { current: number; backLabel: string }) {
+/**
+ * Sub-bar under the navbar: back link on the left, Plan > Payment progress in the middle. `backHref`: where Back goes (the
+ * product's app on the first step); without it, the previous page.
+ */
+export function CheckoutSteps({ current, backLabel, backHref }: { current: number; backLabel: string; backHref?: string }) {
   return (
     <div className="sticky top-15 z-40 border-b border-border bg-accent/60 backdrop-blur-md">
       <div className="relative mx-auto flex h-14 max-w-7xl items-center px-4 sm:px-8">
         <button
-          onClick={() => window.history.back()}
+          type="button"
+          onClick={() => (backHref ? window.location.assign(backHref) : window.history.back())}
           className="group flex items-center gap-2 rounded-lg py-1.5 pr-2 text-sm font-medium text-foreground outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" aria-hidden />
