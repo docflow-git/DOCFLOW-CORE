@@ -17,7 +17,9 @@ export default defineConfig({
         { name: "DOCFLOW_PRIVACY_URL", default: "https://www.docflow.ae/privacy-policy" },
         { name: "DOCFLOW_TERMS_URL", default: "https://www.docflow.ae/terms-conditions" },
         // "Back to website" on the login pages
-        { name: "DOCFLOW_WEBSITE_URL", default: "https://docflow.ae" }
+        { name: "DOCFLOW_WEBSITE_URL", default: "https://docflow.ae" },
+        // Google Tag Manager container. Empty = GTM is not loaded (local, staging).
+        { name: "DOCFLOW_GTM_ID", default: "" }
       ]
     })
   ]

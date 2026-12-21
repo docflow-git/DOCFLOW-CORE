@@ -1,9 +1,10 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import type { ClassKey } from "keycloakify/login";
 import DefaultPage from "keycloakify/login/DefaultPage";
 import DefaultTemplate from "keycloakify/login/Template";
 import type { KcContext } from "./KcContext";
 import { useI18n } from "./i18n";
+import { loadGtm } from "./analytics";
 import "../index.css";
 
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));
@@ -22,6 +23,7 @@ const InfoPage = lazy(() => import("./pages/Info"));
 export default function KcPage(props: { kcContext: KcContext }) {
   const { kcContext } = props;
   const { i18n } = useI18n({ kcContext });
+  useEffect(() => loadGtm(kcContext.properties.DOCFLOW_GTM_ID), []);
 
   return (
     <Suspense>

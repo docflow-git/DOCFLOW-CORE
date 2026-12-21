@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Lock } from "lucide-react";
 import { Checkbox, Input } from "@docflow/ui";
 import Template from "../Template";
@@ -9,6 +9,7 @@ import { useResetOnPageShow } from "../components/useResetOnPageShow";
 import { passwordRules, splitFullName } from "../components/passwordRules";
 import { PasswordRulesInfo, PasswordStrength } from "../components/PasswordRulesInfo";
 import type { PageProps } from "./types";
+import { clearRegistrationPending, markRegistrationSubmitted } from "../analytics";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -44,6 +45,7 @@ export default function Register(props: PageProps<"register.ftl">) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   useResetOnPageShow(useCallback(() => setIsSubmitting(false), []));
+  useEffect(() => clearRegistrationPending(), []);
 
   const rules = useMemo(() => passwordRules(passwordPolicies, (key, ...args) => msgStr(key, ...args)), [passwordPolicies, msgStr]);
   const { firstName, lastName } = splitFullName(fullName);
@@ -75,6 +77,7 @@ export default function Register(props: PageProps<"register.ftl">) {
       if (firstInvalid) formRef.current?.querySelector<HTMLElement>(`#${firstInvalid}`)?.focus();
       return;
     }
+    markRegistrationSubmitted();
     setIsSubmitting(true);
   };
 

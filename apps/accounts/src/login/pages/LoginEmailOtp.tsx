@@ -7,6 +7,7 @@ import { SubmitButton } from "../components/SubmitButton";
 import { useResetOnPageShow } from "../components/useResetOnPageShow";
 import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import type { PageProps } from "./types";
+import { trackRegistrationAccepted } from "../analytics";
 
 /**
  * Required action VERIFY_EMAIL_OTP (infra/keycloak/extensions/email-otp): the user types the 6-digit code we emailed.
@@ -22,6 +23,7 @@ export default function LoginEmailOtp(props: PageProps<"login-email-otp.ftl">) {
   const [changingEmail, setChangingEmail] = useState(otpChangingEmail === true);
   const formRef = useRef<HTMLFormElement>(null);
   useResetOnPageShow(useCallback(() => setIsSubmitting(false), []));
+  useEffect(() => trackRegistrationAccepted(), []);
 
   useEffect(() => {
     if (resendIn <= 0) return;
