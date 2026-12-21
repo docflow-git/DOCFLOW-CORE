@@ -1,212 +1,144 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileText, Mail, XCircle } from 'lucide-react';
-import {
-  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Select,
-  Sheet, SheetContent, SheetDescription, SheetTitle,
-} from '@/shared/ui';
-import { aed2, day, isOverdue, rejectReasons, statusLabel, statusVariant, type BankTransfer } from '../data';
+import { useEffect, useState } from 'react';
+import { Download, Eye, FileText, ShieldAlert } from 'lucide-react';
+import { useAdminMe } from '@/app/AdminMe';
+import { getBillingSettings } from '@/features/billing-settings/api';
+import { ActionDialog, Badge, Button, ErrorState, Field, Input, LoadingRows, Notice, Sheet, SheetContent, SheetDescription, SheetTitle } from '@/shared/ui';
+import { aedText, dateText, dateTimeText, humanise } from '@/shared/lib/money';
+import { useAction, useAsync } from '@/shared/lib/useAsync';
+import { approveTransfer, downloadReceipt, getDetail, rejectTransfer, resolveException, type Receipt } from '../api';
+import { approveCheck, needsSecondApproval } from '../rules';
+import { statusLabel, statusVariant } from '../format';
 
-const DOCFLOW_BANK = { name: 'Cloud Consulting L.L.C-FZ', bank: 'WIO Bank PJSC', iban: 'AE830860000009596510246' };
-const textarea = 'flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const today = () => new Date().toISOString().slice(0, 10);
-
-export interface ApproveInput { amountReceived: number; bankReference: string; valueDate: string; note: string }
-
-interface Props {
-  transfer: BankTransfer | null;
-  canDecide: boolean;
-  onClose: () => void;
-  onApprove: (t: BankTransfer, input: ApproveInput) => void;
-  onReject: (t: BankTransfer, reason: string, note: string) => void;
-  onRemind: (t: BankTransfer) => void;
-}
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
+/** The receipt, fetched with the staff token and shown from a temporary in-memory URL (never a public link). */
+function ReceiptViewer({ receipt }: { receipt: Receipt }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const { pending, error, run } = useAction();
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => { setUrl(null); }, [receipt.id]);
+  const isImage = receipt.contentType.startsWith('image/');
+  const view = () => void run(async () => { const { blob } = await downloadReceipt(receipt.id); setUrl(URL.createObjectURL(blob)); });
+  const save = () => void run(async () => {
+    const { blob, name } = await downloadReceipt(receipt.id);
+    const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u);
+  });
   return (
-    <section className="grid gap-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
-      {children}
-    </section>
+    <div className="grid gap-2 rounded-lg border p-3 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0"><p className="flex items-center gap-2 font-medium"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{receipt.originalName}</span></p>
+          <p className="text-xs text-muted-foreground">{(receipt.sizeBytes / 1024).toFixed(0)} KB · uploaded {dateTimeText(receipt.uploadedAt)}</p></div>
+        <Badge variant={receipt.scanStatus === 'clean' ? 'success' : receipt.scanStatus === 'failed' ? 'danger' : 'warning'}>Scan: {receipt.scanStatus}</Badge>
+      </div>
+      <p className="text-xs text-muted-foreground">Customer states: {aedText(receipt.claimedAmount)}{receipt.claimedReference ? ` · ref ${receipt.claimedReference}` : ' · no reference'}{receipt.payerName ? ` · payer ${receipt.payerName}` : ''}. This is a claim, not proof: check the bank statement.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={view} disabled={pending}><Eye className="h-4 w-4" /> {pending ? 'Loading…' : url ? 'Reload' : 'View receipt'}</Button>
+        <Button size="sm" variant="outline" onClick={save} disabled={pending}><Download className="h-4 w-4" /> Download</Button>
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+      {url && (isImage
+        ? <img src={url} alt={`Receipt ${receipt.originalName}`} className="max-h-96 w-full rounded border object-contain" />
+        : <iframe src={url} title={`Receipt ${receipt.originalName}`} sandbox="" className="h-96 w-full rounded border" />)}
+    </div>
   );
 }
-const Row = ({ k, v, strong }: { k: string; v: ReactNode; strong?: boolean }) => (
-  <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{k}</span><span className={strong ? 'text-right font-semibold' : 'text-right'}>{v}</span></div>
-);
 
-/** Side panel: order, what the customer reported, and (for open transfers) the approve / reject form. */
-export function ReviewSheet({ transfer: t, canDecide, onClose, onApprove, onReject, onRemind }: Props) {
+interface Props { id: string | null; canDecide: boolean; onClose: () => void; onChanged: (message: string) => void }
+
+export function ReviewSheet({ id, canDecide, onClose, onChanged }: Props) {
+  const { me } = useAdminMe();
+  const detail = useAsync(() => (id ? getDetail(id) : Promise.reject(new Error('none'))), [id]);
+  const settings = useAsync(getBillingSettings, []);
   const [amount, setAmount] = useState('');
-  const [bankRef, setBankRef] = useState('');
-  const [valueDate, setValueDate] = useState(today());
-  const [note, setNote] = useState('');
-  const [confirmApprove, setConfirmApprove] = useState(false);
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [reason, setReason] = useState(rejectReasons[0]);
-  const [rejectNote, setRejectNote] = useState('');
+  const [refMatched, setRefMatched] = useState(false);
+  const [credit, setCredit] = useState(false);
+  const [comment, setComment] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const [resolving, setResolving] = useState<string | null>(null);
+  const approve = useAction();
+  const d = detail.data;
 
-  // Fresh form for each transfer opened.
-  useEffect(() => {
-    if (!t) return;
-    setAmount(t.total.toFixed(2)); setBankRef(''); setValueDate(today()); setNote('');
-    setReason(rejectReasons[0]); setRejectNote('');
-  }, [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (d) { setAmount(d.amount_due); setRefMatched(false); setCredit(false); setComment(''); approve.clearError(); } }, [d?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!id) return null;
 
-  if (!t) return null;
-  const open = t.status === 'awaiting' || t.status === 'review';
-  const received = Number(amount);
-  const amountValid = amount.trim() !== '' && Number.isFinite(received) && received > 0;
-  const diff = amountValid ? Math.round((received - t.total) * 100) / 100 : 0;
-  const canApprove = amountValid && bankRef.trim().length >= 3 && !!valueDate && diff >= 0;
-  const overdue = isOverdue(t);
-  const refMismatch = t.customerClaim && t.customerClaim.reference.trim().toUpperCase() !== t.proforma;
+  const receipt = d?.receipts[0];
+  const threshold = settings.data?.secondApprovalThreshold ?? null;
+  const second = d ? needsSecondApproval(d.amount_due, threshold) : false;
+  const first = d?.decisions.find((x) => x.decision === 'approve');
+  const iApprovedFirst = !!me && !!first && first.actor === me.sub && d?.status === 'awaiting_second_approval';
+  const check = d ? approveCheck({ status: d.status, amountDue: d.amount_due, confirmed: amount, referenceMatched: refMatched, creditExcess: credit, openExceptions: d.exceptions.filter((e) => e.status === 'open').length, scanStatus: receipt?.scanStatus ?? null, iApprovedFirst }) : null;
+  const actionable = !!d && ['receipt_submitted', 'awaiting_second_approval'].includes(d.status);
+  const canReject = !!d && ['open', 'receipt_submitted', 'awaiting_second_approval'].includes(d.status);
+
+  const doApprove = () => void approve.run(async () => {
+    const r = await approveTransfer(id, { amountConfirmed: amount, referenceMatched: refMatched, creditExcess: credit, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+    onChanged(r.status === 'approved' ? `${d?.number} approved. Products are now open.` : `${d?.number}: first approval recorded. A different approver must confirm.`);
+  });
 
   return (
-    <>
-      <Sheet open onOpenChange={(o) => !o && onClose()}>
-        <SheetContent className="max-w-xl gap-6 overflow-y-auto">
-          <div className="pr-8">
-            <div className="flex flex-wrap items-center gap-2">
-              <SheetTitle className="text-lg font-semibold text-ink">{t.proforma}</SheetTitle>
-              <Badge variant={overdue ? 'danger' : statusVariant[t.status]}>{overdue ? 'Overdue' : statusLabel[t.status]}</Badge>
-            </div>
-            <SheetDescription className="mt-1 text-sm text-muted-foreground">
-              Order {t.orderNumber} · {t.organisation.name} · issued {day(t.issuedAt)}, due {day(t.dueAt)}
-            </SheetDescription>
-          </div>
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="max-w-xl overflow-y-auto">
+        <SheetTitle className="text-lg font-semibold">{d?.number ?? 'Bank transfer'}</SheetTitle>
+        <SheetDescription className="text-sm text-muted-foreground">Check the receipt against the bank statement, then approve or reject.</SheetDescription>
+        {detail.status === 'loading' && !d ? <LoadingRows rows={6} />
+          : detail.status === 'error' ? <ErrorState message={detail.error ?? 'Could not load this transfer'} onRetry={detail.reload} />
+          : d && check && (
+          <div className="grid gap-4">
+            <dl className="grid gap-1.5 text-sm">
+              {([['Organisation', d.organisation], ['Payment reference', d.public_ref], ['Amount due', aedText(d.amount_due)], ['of which VAT', aedText(d.vat_amount)], ['Valid until', dateText(d.valid_until)]] as const).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>))}
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Status</dt><dd><Badge variant={statusVariant[d.status]}>{statusLabel[d.status]}</Badge></dd></div>
+            </dl>
+            {d.lines.length > 0 && <ul className="divide-y rounded-lg border text-sm">{d.lines.map((l, i) => <li key={i} className="flex justify-between px-3 py-1.5"><span>{l.description}</span><span>{aedText(l.total)}</span></li>)}</ul>}
 
-          <Block title="Order">
-            <div className="rounded-lg border">
-              {t.lines.map((l) => (
-                <div key={`${l.product}-${l.plan}`} className="flex justify-between gap-4 border-b px-4 py-2.5 text-sm last:border-0">
-                  <div><p className="font-medium">{l.product} · {l.plan}</p><p className="text-xs text-muted-foreground">{l.seats} seat{l.seats === 1 ? '' : 's'} · billed {l.interval === 'year' ? 'yearly' : 'monthly'}</p></div>
-                  <span>{aed2(l.amount)}</span>
+            {second && <Notice kind="info">This amount is at or above AED {threshold}. It needs <b>two different approvers</b>.{d.status === 'awaiting_second_approval' ? ' The first approval is recorded; a second person must confirm.' : ' Your approval will be the first.'}</Notice>}
+
+            <section className="grid gap-2"><h3 className="text-sm font-semibold">Receipt</h3>
+              {d.receipts.length ? d.receipts.map((r) => <ReceiptViewer key={r.id} receipt={r} />) : <p className="text-sm text-muted-foreground">No receipt uploaded yet.</p>}
+            </section>
+
+            {d.exceptions.length > 0 && (
+              <section className="grid gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldAlert className="h-4 w-4" /> Exceptions</h3>
+                <ul className="divide-y rounded-lg border text-sm">{d.exceptions.map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div><p className="font-medium">{humanise(e.type)} <Badge variant={e.status === 'open' ? 'warning' : 'neutral'}>{e.status}</Badge></p>
+                      <p className="text-xs text-muted-foreground">Claimed {aedText(e.claimedAmount)} · expected {aedText(e.expectedAmount)}{e.note ? ` · ${e.note}` : ''}</p></div>
+                    {canDecide && e.status === 'open' && <Button size="sm" variant="outline" onClick={() => setResolving(e.id)}>Resolve</Button>}
+                  </li>))}</ul></section>
+            )}
+
+            {d.decisions.length > 0 && (
+              <section className="grid gap-1"><h3 className="text-sm font-semibold">Decisions</h3>
+                <ul className="text-sm">{d.decisions.map((x, i) => <li key={i} className="text-muted-foreground">{humanise(x.decision)} · {dateTimeText(x.createdAt)}{x.actor === me?.sub ? ' · you' : ''}{x.comment ? ` · “${x.comment}”` : ''}</li>)}</ul></section>
+            )}
+
+            {canDecide && actionable && (
+              <section className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">Decision</h3>
+                <Field id="ap-amount" label="Amount that reached the bank (AED)" help="From the bank statement, not the customer’s claim.">
+                  <Input id="ap-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </Field>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={refMatched} onChange={(e) => setRefMatched(e.target.checked)} /> The payment reference {d.public_ref} matches the bank statement</label>
+                {check.excess && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" checked={credit} onChange={(e) => setCredit(e.target.checked)} /> Credit the excess to the customer’s wallet</label>}
+                <Field id="ap-comment" label="Comment" help="Optional for approval. Kept in the audit log."><Input id="ap-comment" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+                {check.blocked && <p className="text-xs text-muted-foreground" role="note">{check.blocked}</p>}
+                {approve.error && <Notice kind="error">{approve.error}</Notice>}
+                <div className="flex justify-end gap-2">
+                  <Button variant="destructive" onClick={() => setRejecting(true)} disabled={approve.pending || !canReject}>Reject</Button>
+                  <Button onClick={doApprove} disabled={approve.pending || !!check.blocked}>{approve.pending ? 'Approving…' : second && d.status !== 'awaiting_second_approval' ? 'Give first approval' : second ? 'Give second approval' : 'Approve'}</Button>
                 </div>
-              ))}
-            </div>
-            <div className="grid gap-1 px-1">
-              <Row k="Subtotal" v={aed2(t.subtotal)} />
-              <Row k="VAT 5%" v={aed2(t.vat)} />
-              <Row k="Total due" v={aed2(t.total)} strong />
-            </div>
-          </Block>
-
-          <Block title="Bill to">
-            <Row k="Organisation" v={`${t.organisation.name} (${t.organisation.publicCode})`} />
-            <Row k="TRN" v={t.organisation.trn ?? <span className="text-muted-foreground">Not registered</span>} />
-            <Row k="Billing email" v={t.billingEmail} />
-          </Block>
-
-          <Block title="Expected payment">
-            <div className="grid gap-1 rounded-lg bg-muted/60 p-3">
-              <Row k="Into" v={`${DOCFLOW_BANK.bank} · ${DOCFLOW_BANK.iban}`} />
-              <Row k="Reference" v={<span className="font-mono">{t.proforma}</span>} />
-              <Row k="Amount" v={aed2(t.total)} strong />
-            </div>
-          </Block>
-
-          <Block title="Reported by customer">
-            {t.customerClaim ? (
-              <div className="grid gap-1">
-                <Row k="Paid on" v={day(t.customerClaim.paidOn)} />
-                <Row k="From bank" v={t.customerClaim.senderBank} />
-                <Row k="Reference used" v={<span className="font-mono">{t.customerClaim.reference}</span>} />
-                <Row k="Proof" v={t.customerClaim.proofFile
-                  ? <button type="button" className="inline-flex items-center gap-1 font-medium text-brand hover:underline"><FileText className="h-3.5 w-3.5" aria-hidden />{t.customerClaim.proofFile}</button>
-                  : <span className="text-muted-foreground">None attached</span>} />
-                {refMismatch && (
-                  <p className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-200">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> The customer did not quote {t.proforma}. Search the statement by amount and organisation name.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing yet. The customer has not reported a payment.</p>
+              </section>
             )}
-          </Block>
-
-          {t.decision && (
-            <Block title={t.status === 'approved' ? 'Approval' : 'Rejection'}>
-              <div className="grid gap-1">
-                <Row k="By" v={`${t.decision.by} · ${day(t.decision.at)}`} />
-                {t.decision.amountReceived != null && <Row k="Received" v={aed2(t.decision.amountReceived)} strong />}
-                {t.decision.bankReference && <Row k="Bank reference" v={<span className="font-mono">{t.decision.bankReference}</span>} />}
-                {t.decision.valueDate && <Row k="Value date" v={day(t.decision.valueDate)} />}
-                {t.decision.reason && <Row k="Reason" v={t.decision.reason} />}
-                {t.decision.note && <p className="mt-1 rounded-md bg-muted/60 p-2.5 text-sm">{t.decision.note}</p>}
-              </div>
-            </Block>
-          )}
-
-          {open && canDecide && (
-            <Block title="Verify funds">
-              <p className="text-xs text-muted-foreground">Match the credit on the bank statement, then record it. Approving activates the products for the organisation.</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field id="bt-amount" label="Amount received (AED)" help="As credited, after bank charges." error={amountValid && diff < 0 && `Short by ${aed2(-diff)}. Reject, or ask the customer to pay the rest.`}>
-                  <Input id="bt-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                </Field>
-                <Field id="bt-date" label="Value date" help="Date the funds arrived.">
-                  <Input id="bt-date" type="date" max={today()} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
-                </Field>
-              </div>
-              <Field id="bt-ref" label="Bank transaction reference" help="From the statement line, so the payment can be traced.">
-                <Input id="bt-ref" value={bankRef} onChange={(e) => setBankRef(e.target.value)} placeholder="e.g. WIO-TRX-882193" />
-              </Field>
-              {amountValid && diff > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">Overpaid by {aed2(diff)}. It will be noted on the record.</p>}
-              <Field id="bt-note" label="Internal note (optional)" help="Only staff see this.">
-                <textarea id="bt-note" className={textarea} value={note} onChange={(e) => setNote(e.target.value)} />
-              </Field>
-            </Block>
-          )}
-
-          <div className="mt-auto flex flex-wrap justify-end gap-2 border-t pt-4">
-            <Button variant="outline" size="sm"><Download className="h-4 w-4" /> Proforma PDF</Button>
-            {open && canDecide && (
-              <>
-                {t.status === 'awaiting' && <Button variant="outline" size="sm" onClick={() => onRemind(t)}><Mail className="h-4 w-4" /> Send reminder</Button>}
-                <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setRejectOpen(true)}><XCircle className="h-4 w-4" /> Reject</Button>
-                <Button size="sm" disabled={!canApprove} onClick={() => setConfirmApprove(true)}><CheckCircle2 className="h-4 w-4" /> Approve & activate</Button>
-              </>
-            )}
+            {canDecide && !actionable && canReject && <Button variant="destructive" className="w-fit" onClick={() => setRejecting(true)}>Reject</Button>}
+            {!canDecide && <Notice kind="info">Read-only. Approving or rejecting needs the platform admin role.</Notice>}
           </div>
-          {open && !canDecide && <p className="-mt-3 text-right text-xs text-muted-foreground">Only platform admins can approve or reject transfers.</p>}
-        </SheetContent>
-      </Sheet>
-
-      <Dialog open={confirmApprove} onOpenChange={setConfirmApprove}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Approve {t.proforma}?</DialogTitle>
-            <DialogDescription>
-              {aed2(received || 0)} received from {t.organisation.name}. {t.lines.map((l) => l.product).join(', ')} will be activated now, and a tax invoice will be emailed to {t.billingEmail}.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmApprove(false)}>Cancel</Button>
-            <Button onClick={() => { setConfirmApprove(false); onApprove(t, { amountReceived: received, bankReference: bankRef.trim(), valueDate, note: note.trim() }); }}>Approve & activate</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reject {t.proforma}?</DialogTitle>
-            <DialogDescription>The order is cancelled and nothing is activated. The customer is emailed the reason.</DialogDescription>
-          </DialogHeader>
-          <Field id="bt-reason" label="Reason" help="Shown to the customer.">
-            <Select id="bt-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-              {rejectReasons.map((r) => <option key={r}>{r}</option>)}
-            </Select>
-          </Field>
-          <Field id="bt-reject-note" label={reason === 'Other' ? 'Details' : 'Details (optional)'} help="Also shown to the customer." error={reason === 'Other' && !rejectNote.trim() && 'Say why.'}>
-            <textarea id="bt-reject-note" className={textarea} value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} />
-          </Field>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={reason === 'Other' && !rejectNote.trim()} onClick={() => { setRejectOpen(false); onReject(t, reason, rejectNote.trim()); }}>Reject transfer</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        )}
+        <ActionDialog open={rejecting} onClose={() => setRejecting(false)} title={`Reject ${d?.number ?? ''}?`} destructive confirmLabel="Reject transfer"
+          description="The customer is emailed your comment and can upload a new receipt while the proforma is valid. Their products stay closed."
+          reason={{ label: 'Comment for the customer', help: 'Required. At least 3 characters. The customer will read it.', minLength: 3 }}
+          onConfirm={async (c) => { await rejectTransfer(id, c); onChanged(`${d?.number} rejected. The customer was told why.`); }} />
+        <ActionDialog open={!!resolving} onClose={() => setResolving(null)} title="Resolve exception" confirmLabel="Mark resolved"
+          description="Record how this was settled. It is kept in the audit log."
+          reason={{ label: 'Resolution note', help: 'Required. At least 3 characters.', minLength: 3 }}
+          onConfirm={async (n) => { if (resolving) { await resolveException(resolving, n); detail.reload(); } }} />
+      </SheetContent>
+    </Sheet>
   );
 }
