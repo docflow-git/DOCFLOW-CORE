@@ -165,7 +165,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-white">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block"><Sidebar /></aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block print:hidden"><Sidebar /></aside>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
@@ -173,8 +173,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-[4.5rem] items-center gap-3 border-b border-border bg-white/80 px-4 backdrop-blur-md sm:px-8">
+      <div className="lg:pl-64 print:pl-0">
+        <header className="sticky top-0 z-30 flex h-[4.5rem] items-center gap-3 border-b border-border bg-white/80 px-4 backdrop-blur-md sm:px-8 print:hidden">
           <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-xl hover:bg-accent lg:hidden">
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
