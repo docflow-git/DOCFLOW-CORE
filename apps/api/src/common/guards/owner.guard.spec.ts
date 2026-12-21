@@ -45,6 +45,12 @@ const notAnOwner = (e: unknown) =>
   e instanceof ForbiddenException && (e.getResponse() as { code: string }).code === "NOT_AN_OWNER";
 
 describe("OwnerGuard", () => {
+  it("does not treat a proforma id as an organisation id", async () => {
+    const proformaId = "11111111-1111-4111-8111-111111111111";
+    assert.equal(await guard().guard.canActivate(ctx({ id: "sub-alice" }, { proformaId })), true);
+    await assert.rejects(guard().guard.canActivate(ctx({ id: "sub-member" }, { proformaId })), notAnOwner);
+  });
+
   it("lets an owner in (routes without an organisation id), with one query", async () => {
     const g = guard();
     assert.equal(await g.guard.canActivate(ctx({ id: "sub-alice" })), true);
