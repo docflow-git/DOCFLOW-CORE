@@ -24,6 +24,8 @@ const editable = {
   maxUsers: z.number().int().min(1, "Max users must be 1 or more (leave it empty for unlimited)").max(100000).nullable(),
   isPublic: z.boolean(),
   sortOrder: z.number().int().min(0).max(10000),
+  /** A pre-order plan is shown but can never be charged. */
+  isPreorder: z.boolean(),
 };
 
 export class CreatePlanDto extends ZodDto(
@@ -40,6 +42,9 @@ export class CreatePlanDto extends ZodDto(
     maxUsers: editable.maxUsers.default(null),
     isPublic: editable.isPublic.default(true),
     sortOrder: editable.sortOrder.default(100),
+    isPreorder: editable.isPreorder.default(false),
+    /** Groups the monthly and yearly rows of one plan. Default: the code without a _monthly / _yearly ending. */
+    planFamilyCode: z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,60}$/).optional(),
   }),
 ) {}
 
