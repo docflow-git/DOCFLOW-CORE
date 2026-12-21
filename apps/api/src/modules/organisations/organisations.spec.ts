@@ -315,6 +315,14 @@ describe("default organisation", () => {
     }
   });
 
+  it("lists only paid and refunded invoices for the owner", async () => {
+    const t = build();
+    await t.service.invoices("org-1");
+    const sql = t.statements.find((s) => s.sql.includes("FROM transactions"))?.sql ?? "";
+    assert.match(sql, /status IN \('paid', 'refunded'\)/);
+    assert.doesNotMatch(sql, /void/);
+  });
+
   it("the DTO takes a uuid or null", () => {
     const parse = (v: object) => SetDefaultOrganisationDto.schema.parse(v);
     assert.deepEqual(parse({ organisationId: null }), { organisationId: null });
