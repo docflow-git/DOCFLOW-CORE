@@ -1,176 +1,185 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { cn } from '@/shared/lib/cn';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, Input, Select } from '@/shared/ui';
-import { customerSentence, type Coupon, type CouponInput, type Duration, type PlanScope } from '../data';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, Input, Notice, Select } from '@/shared/ui';
+import { useAction, useAsync } from '@/shared/lib/useAsync';
+import { useCan } from '@/app/AdminMe';
+import { useList } from '@/app/useList';
+import { loadOrganisations } from '@/features/organisations/slice';
+import { MultiPicker } from './MultiPicker';
+import { orgOptions, planOptions, plansOutsideProduct } from '../picker';
+import { createCoupon, listPlanFamilies, publishCoupon, updateCoupon, type Campaign, type Coupon } from '../api';
+import { blankForm, formFromCoupon, lockedPayload, toPayload, validateForm, type CouponForm } from '../form';
 
-const blank: CouponInput = {
-  code: '', name: '', kind: 'percent', value: 20, duration: 'once', months: 3, product: null, plans: 'all',
-  newCustomersOnly: false, maxUses: null, perOrgLimit: 1, startsAt: null, endsAt: null,
-};
-
-/** create: empty form · edit: a draft (everything) or a live coupon (only name, limits and end date: Stripe can't change the discount) · duplicate: copy with a new code */
 export type CouponDialogMode = { kind: 'create' } | { kind: 'edit'; coupon: Coupon } | { kind: 'duplicate'; coupon: Coupon };
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="grid gap-4 border-t pt-4 first:border-0 first:pt-0"><h3 className="text-sm font-semibold text-ink">{title}</h3>{children}</section>
+);
+const Check = ({ id, label, checked, disabled, onChange }: { id: string; label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) => (
+  <label htmlFor={id} className="flex w-fit items-center gap-2 text-sm">
+    <input id={id} type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
+  </label>
+);
 
 interface Props {
   mode: CouponDialogMode | null;
   products: { code: string; name: string }[];
-  takenCodes: string[];
-  productName: (code: string) => string;
+  campaigns: Campaign[];
   onClose: () => void;
-  onSave: (input: CouponInput, publish: boolean) => void;
+  /** Called after the API accepted the change. */
+  onSaved: (message: string) => void;
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-4 border-t pt-4 first:border-0 first:pt-0">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-const toNum = (v: string) => (v.trim() === '' ? null : Number(v));
-
-export function CouponDialog({ mode, products, takenCodes, productName, onClose, onSave }: Props) {
-  const [f, setF] = useState<CouponInput>(blank);
+/** create / duplicate: a draft (code or generated codes). edit: a draft changes anything; an active coupon only its end date and total uses. Archived is read-only. */
+export function CouponDialog({ mode, products, campaigns, onClose, onSaved }: Props) {
+  const [f, setF] = useState<CouponForm>(blankForm);
   const [touched, setTouched] = useState(false);
+  const { pending, error, run, clearError } = useAction();
+  const { manage } = useCan();
+  const families = useAsync(listPlanFamilies, []);
+  const orgs = useList('organisations', loadOrganisations);
 
   useEffect(() => {
     if (!mode) return;
-    setTouched(false);
-    if (mode.kind === 'create') return setF(blank);
-    const { id: _id, used: _u, discountThisMonth: _d, usedThisMonth: _m, state: _s, ...rest } = mode.coupon;
-    setF(mode.kind === 'duplicate' ? { ...rest, code: `${rest.code}2`, name: `${rest.name} (copy)` } : rest);
-  }, [mode]);
+    setTouched(false); clearError();
+    if (mode.kind === 'create') return setF(blankForm);
+    const base = formFromCoupon(mode.coupon);
+    setF(mode.kind === 'duplicate' ? { ...base, code: base.generatedCodes ? '' : `${base.code}2`, name: `${base.name} (copy)` } : base);
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!mode) return null;
-  const live = mode.kind === 'edit' && mode.coupon.state !== 'draft';
-  const set = (patch: Partial<CouponInput>) => setF((x) => ({ ...x, ...patch }));
-  const own = mode.kind === 'edit' ? mode.coupon.code : null;
+  const editing = mode.kind === 'edit';
+  const locked = editing && mode.coupon.status !== 'draft';
+  const used = editing ? (mode.coupon.redeemed ?? 0) + (mode.coupon.reserved ?? 0) : 0;
+  const set = (p: Partial<CouponForm>) => setF((x) => ({ ...x, ...p }));
+  const errors = validateForm(f, locked, used);
+  const show = (k: string) => touched && errors[k];
+  const valid = Object.keys(errors).length === 0;
 
-  const errors = {
-    code: !/^[A-Z0-9_-]{3,20}$/.test(f.code)
-      ? '3–20 letters, numbers, - or _.'
-      : takenCodes.includes(f.code) && f.code !== own ? 'Another coupon already uses this code.' : '',
-    name: !f.name.trim() ? 'Give it a name staff will recognise.' : '',
-    value: f.kind === 'percent'
-      ? !(f.value >= 1 && f.value <= 100) ? 'Between 1 and 100.' : ''
-      : !(f.value > 0) ? 'More than 0.' : '',
-    months: f.duration === 'repeating' && !(f.months && f.months >= 1 && f.months <= 36) ? 'Between 1 and 36.' : '',
-    maxUses: f.maxUses != null && !(f.maxUses >= 1) ? 'At least 1, or leave empty.' : live && f.maxUses != null && mode.kind === 'edit' && f.maxUses < mode.coupon.used ? `Already used ${mode.coupon.used} times.` : '',
-    perOrg: f.perOrgLimit != null && !(f.perOrgLimit >= 1) ? 'At least 1, or leave empty.' : '',
-    dates: f.startsAt && f.endsAt && f.endsAt < f.startsAt ? 'Ends before it starts.' : '',
+  const submit = (publish: boolean) => {
+    setTouched(true);
+    if (!valid) return;
+    void run(async () => {
+      let c: Coupon;
+      if (editing) c = await updateCoupon(mode.coupon.id, locked ? lockedPayload(f) : toPayload(f));
+      else c = await createCoupon(toPayload(f));
+      if (publish && c.status === 'draft') c = await publishCoupon(c.id);
+      onSaved(publish ? `${c.code ?? c.name} published.` : `${c.code ?? c.name} saved.`);
+    });
   };
-  const valid = Object.values(errors).every((e) => !e);
-  const show = (e: string) => touched && e;
-  const submit = (publish: boolean) => { setTouched(true); if (valid) onSave({ ...f, name: f.name.trim(), months: f.duration === 'repeating' ? f.months : null }, publish); };
 
-  const title = mode.kind === 'create' ? 'Create coupon' : mode.kind === 'duplicate' ? `Duplicate ${mode.coupon.code}` : `Edit ${mode.coupon.code}`;
-  const segBtn = (on: boolean) => cn('h-9 rounded-md px-4 text-sm font-medium transition-colors', on ? 'bg-background text-ink shadow-sm' : 'text-muted-foreground hover:text-ink');
+  const title = mode.kind === 'create' ? 'Create coupon' : mode.kind === 'duplicate' ? `Duplicate ${mode.coupon.code ?? mode.coupon.name}` : `Edit ${mode.coupon.code ?? mode.coupon.name}`;
+  const lockedAll = locked || (editing && mode.coupon.status === 'archived') || !manage;
+  const strayPlans = plansOutsideProduct(f.planIds, families.data ?? [], f.productCode);
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {live ? 'This coupon is live: the code and discount can no longer change. Duplicate it to offer a different discount.' : 'Customers enter the code at checkout in the store.'}
+            {locked ? 'This coupon is published. Only the end date and the total number of uses can change. Duplicate it to offer a different discount.' : 'Saved as a draft first. Customers can use it only after you publish it.'}
           </DialogDescription>
         </DialogHeader>
-
         <div className="grid gap-5">
           <Group title="Code">
+            <Check id="cp-gen" label="Generate unique single-use codes instead of one shared code" checked={f.generatedCodes} disabled={lockedAll} onChange={(v) => set({ generatedCodes: v, code: v ? '' : f.code })} />
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="cp-code" label="Code customers type" help="Upper case, no spaces." error={show(errors.code)}>
-                <Input id="cp-code" className="font-mono uppercase" disabled={live} value={f.code} maxLength={20} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="LAUNCH20" />
+              <Field id="cp-code" label="Code customers type" help={f.generatedCodes ? 'Codes are generated after saving.' : 'Upper case, no spaces.'} error={show('code')}>
+                <Input id="cp-code" className="font-mono uppercase" disabled={lockedAll || f.generatedCodes} value={f.code} maxLength={41} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="LAUNCH20" />
               </Field>
-              <Field id="cp-name" label="Internal name" help="Only staff see this." error={show(errors.name)}>
-                <Input id="cp-name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Launch campaign Q1" />
+              <Field id="cp-name" label="Internal name" help="Only staff see this." error={show('name')}>
+                <Input id="cp-name" disabled={lockedAll} value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Launch campaign Q1" />
+              </Field>
+              <Field id="cp-campaign" label="Campaign" help="Optional grouping for reports.">
+                <Select id="cp-campaign" disabled={lockedAll} value={f.campaignId} onChange={(e) => set({ campaignId: e.target.value })}>
+                  <option value="">No campaign</option>
+                  {campaigns.filter((c) => c.status === 'active' || c.id === f.campaignId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
               </Field>
             </div>
           </Group>
 
           <Group title="Discount">
-            <div role="radiogroup" aria-label="Discount type" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-1">
-              <button type="button" role="radio" aria-checked={f.kind === 'percent'} disabled={live} className={segBtn(f.kind === 'percent')} onClick={() => set({ kind: 'percent', value: 20 })}>Percent</button>
-              <button type="button" role="radio" aria-checked={f.kind === 'fixed'} disabled={live} className={segBtn(f.kind === 'fixed')} onClick={() => set({ kind: 'fixed', value: 50 })}>Fixed amount</button>
-            </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="cp-value" label={f.kind === 'percent' ? 'Percent off' : 'Amount off (AED)'} help={f.kind === 'percent' ? '1–100.' : 'Taken off before VAT.'} error={show(errors.value)}>
-                <Input id="cp-value" type="number" min={f.kind === 'percent' ? 1 : 0.01} max={f.kind === 'percent' ? 100 : undefined} step={f.kind === 'percent' ? 1 : 0.01} disabled={live} value={Number.isNaN(f.value) ? '' : f.value} onChange={(e) => set({ value: e.target.valueAsNumber })} />
-              </Field>
-              <Field id="cp-duration" label="How long" help="For subscriptions: which payments get the discount.">
-                <Select id="cp-duration" disabled={live} value={f.duration} onChange={(e) => set({ duration: e.target.value as Duration })}>
-                  <option value="once">First payment only</option>
-                  <option value="repeating">For some months</option>
-                  <option value="forever">Forever</option>
+              <Field id="cp-type" label="Type" help="Percentage or a fixed amount in AED.">
+                <Select id="cp-type" disabled={lockedAll} value={f.discountType} onChange={(e) => set({ discountType: e.target.value as CouponForm['discountType'], value: e.target.value === 'percent' ? '20' : '50' })}>
+                  <option value="percent">Percent</option><option value="fixed">Fixed amount (AED)</option>
                 </Select>
               </Field>
-              {f.duration === 'repeating' && (
-                <Field id="cp-months" label="Number of months" help="Yearly plans get it on the first payment." error={show(errors.months)}>
-                  <Input id="cp-months" type="number" min={1} max={36} disabled={live} value={f.months ?? ''} onChange={(e) => set({ months: toNum(e.target.value) })} />
+              <Field id="cp-value" label={f.discountType === 'percent' ? 'Percent off' : 'Amount off (AED)'} help={f.discountType === 'percent' ? 'Above 0, up to 100.' : 'Taken off before VAT.'} error={show('value')}>
+                <Input id="cp-value" inputMode="decimal" disabled={lockedAll} value={f.value} onChange={(e) => set({ value: e.target.value })} />
+              </Field>
+              <Field id="cp-duration" label="How long" help="Which payments get the discount.">
+                <Select id="cp-duration" disabled={lockedAll} value={f.duration} onChange={(e) => set({ duration: e.target.value as CouponForm['duration'] })}>
+                  <option value="first_invoice">First invoice only</option><option value="months">For some months</option><option value="forever">Forever</option>
+                </Select>
+              </Field>
+              {f.duration === 'months' && (
+                <Field id="cp-months" label="Number of months" help="1 to 60." error={show('months')}>
+                  <Input id="cp-months" inputMode="numeric" disabled={lockedAll} value={f.months} onChange={(e) => set({ months: e.target.value })} />
                 </Field>
               )}
             </div>
           </Group>
 
-          <Group title="Applies to">
+          <Group title="Eligibility">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="cp-product" label="Product" help="Leave on all to use it anywhere.">
-                <Select id="cp-product" disabled={live} value={f.product ?? ''} onChange={(e) => set({ product: e.target.value || null })}>
-                  <option value="">All products</option>
-                  {products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                <Select id="cp-product" disabled={lockedAll} value={f.productCode} onChange={(e) => set({ productCode: e.target.value })}>
+                  <option value="">All products</option>{products.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
                 </Select>
               </Field>
-              <Field id="cp-plans" label="Plans" help="By billing interval.">
-                <Select id="cp-plans" disabled={live} value={f.plans} onChange={(e) => set({ plans: e.target.value as PlanScope })}>
-                  <option value="all">All plans</option>
-                  <option value="month">Monthly plans only</option>
-                  <option value="year">Yearly plans only</option>
+              <Field id="cp-interval" label="Billing interval" help="Monthly or yearly plans only.">
+                <Select id="cp-interval" disabled={lockedAll} value={f.billingInterval} onChange={(e) => set({ billingInterval: e.target.value as CouponForm['billingInterval'] })}>
+                  <option value="">Any</option><option value="month">Monthly only</option><option value="year">Yearly only</option>
                 </Select>
               </Field>
-            </div>
-            <label className="flex w-fit items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--brand))]" disabled={live} checked={f.newCustomersOnly} onChange={(e) => set({ newCustomersOnly: e.target.checked })} />
-              New customers only (first purchase)
-            </label>
-          </Group>
-
-          <Group title="Limits">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="cp-max" label="Total uses" help="Empty means no limit." error={show(errors.maxUses)}>
-                <Input id="cp-max" type="number" min={1} value={f.maxUses ?? ''} onChange={(e) => set({ maxUses: toNum(e.target.value) })} placeholder="No limit" />
+              <Field id="cp-applies" label="Discounts" help="Which part of the order is reduced.">
+                <Select id="cp-applies" disabled={lockedAll} value={f.appliesTo} onChange={(e) => set({ appliesTo: e.target.value as CouponForm['appliesTo'] })}>
+                  <option value="order">Whole order</option><option value="plan">Plan only</option><option value="addons">Add-ons only</option><option value="one_time_fees">One-time fees only</option>
+                </Select>
               </Field>
-              <Field id="cp-per-org" label="Uses per organisation" help="Empty means no limit." error={show(errors.perOrg)}>
-                <Input id="cp-per-org" type="number" min={1} value={f.perOrgLimit ?? ''} onChange={(e) => set({ perOrgLimit: toNum(e.target.value) })} placeholder="No limit" />
+              <Field id="cp-customer" label="Customers" help="Existing means they already had a subscription.">
+                <Select id="cp-customer" disabled={lockedAll} value={f.customerType} onChange={(e) => set({ customerType: e.target.value as CouponForm['customerType'] })}>
+                  <option value="any">Any customer</option><option value="new">New customers only</option><option value="existing">Existing customers only</option>
+                </Select>
+              </Field>
+              <Field id="cp-min" label="Minimum order (AED)" help="Empty means no minimum." error={show('minOrder')}>
+                <Input id="cp-min" inputMode="decimal" disabled={lockedAll} value={f.minOrder} onChange={(e) => set({ minOrder: e.target.value })} />
               </Field>
             </div>
+            <MultiPicker id="cp-plans" label="Only these plans" disabled={lockedAll} value={f.planIds} onChange={(planIds) => set({ planIds })}
+              options={planOptions(families.data ?? [], f.productCode)} status={families.status === 'ready' ? 'ready' : families.status === 'error' ? 'error' : 'loading'} error={families.error} onRetry={families.reload} emptyText="No plans found." />
+            {strayPlans.length > 0 && <Notice kind="error">{strayPlans.length} selected plan(s) are not in the chosen product and will never match.</Notice>}
+            <MultiPicker id="cp-orgs" label="Only these organisations" disabled={lockedAll} value={f.allowedOrgIds} onChange={(allowedOrgIds) => set({ allowedOrgIds })}
+              options={orgOptions(orgs.items)} status={orgs.status === 'ready' ? 'ready' : orgs.status === 'error' ? 'error' : 'loading'} error={orgs.error} onRetry={orgs.reload} emptyText="No organisations found." />
+            <Check id="cp-upgrade" label="Upgrades only" checked={f.upgradeOnly} disabled={lockedAll} onChange={(v) => set({ upgradeOnly: v })} />
+            <Check id="cp-once" label="Once per organisation" checked={f.oncePerOrg} disabled={lockedAll} onChange={(v) => set({ oncePerOrg: v })} />
           </Group>
 
-          <Group title="Dates">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="cp-start" label="Starts" help="Empty: as soon as it is published.">
-                <Input id="cp-start" type="date" disabled={live} value={f.startsAt ?? ''} onChange={(e) => set({ startsAt: e.target.value || null })} />
+          <Group title="Limits and dates">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field id="cp-max" label="Total uses" help={locked ? `Used or held so far: ${used}.` : 'Empty means no limit.'} error={show('maxRedemptions')}>
+                <Input id="cp-max" inputMode="numeric" disabled={(editing && mode.coupon.status === 'archived') || !manage} value={f.maxRedemptions} onChange={(e) => set({ maxRedemptions: e.target.value })} placeholder="No limit" />
               </Field>
-              <Field id="cp-end" label="Ends" help="Empty: no end date. Dubai time." error={show(errors.dates)}>
-                <Input id="cp-end" type="date" min={f.startsAt ?? undefined} value={f.endsAt ?? ''} onChange={(e) => set({ endsAt: e.target.value || null })} />
+              <Field id="cp-start" label="Starts" help="Empty: when published. Dubai time.">
+                <Input id="cp-start" type="date" disabled={lockedAll} value={f.startsAt} onChange={(e) => set({ startsAt: e.target.value })} />
+              </Field>
+              <Field id="cp-end" label="Ends" help="Valid through the whole day." error={show('endsAt')}>
+                <Input id="cp-end" type="date" disabled={(editing && mode.coupon.status === 'archived') || !manage} min={f.startsAt || undefined} value={f.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
               </Field>
             </div>
           </Group>
-
-          <p className="rounded-lg bg-brand-soft px-4 py-3 text-sm text-brand">
-            <span className="font-medium">Customer sees: </span>{customerSentence(f, productName)}
-          </p>
+          {error && <Notice kind="error">{error}</Notice>}
         </div>
-
         <div className="flex justify-end gap-2 border-t pt-4">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          {live ? (
-            <Button onClick={() => submit(false)}>Save changes</Button>
+          <Button variant="ghost" onClick={onClose} disabled={pending}>Cancel</Button>
+          {(editing && mode.coupon.status === 'archived') || !manage ? null : locked ? (
+            <Button onClick={() => submit(false)} disabled={pending}>{pending ? 'Saving…' : 'Save changes'}</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => submit(false)}>Save as draft</Button>
-              <Button onClick={() => submit(true)}>Publish</Button>
+              <Button variant="outline" onClick={() => submit(false)} disabled={pending}>{pending ? 'Saving…' : 'Save as draft'}</Button>
+              <Button onClick={() => submit(true)} disabled={pending}>{pending ? 'Publishing…' : 'Save and publish'}</Button>
             </>
           )}
         </div>
