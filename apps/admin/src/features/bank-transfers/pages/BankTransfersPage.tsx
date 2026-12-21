@@ -1,114 +1,77 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Hourglass, Landmark, SearchCheck } from 'lucide-react';
 import { useCan } from '@/app/AdminMe';
-import { cn } from '@/shared/lib/cn';
-import { EmptyState, PageHeader, Panel, SearchInput, StatCard } from '@/shared/ui';
-import { BankTransfersTable } from '../components/BankTransfersTable';
-import { ReviewSheet, type ApproveInput } from '../components/ReviewSheet';
-import { aed2, isOverdue, sampleTransfers, type BankTransfer, type TransferStatus } from '../data';
+import { AsyncBoundary, Badge, Button, Notice, PageHeader, Panel, ReadOnlyNote, SearchInput, StatCard, Table, TBody, Td, Th, THead, Tabs, Tr } from '@/shared/ui';
+import { aedText, dateText } from '@/shared/lib/money';
+import { useAsync } from '@/shared/lib/useAsync';
+import { listQueue, type ProformaStatus } from '../api';
+import { ExceptionsPanel } from '../components/ExceptionsPanel';
+import { ReviewSheet } from '../components/ReviewSheet';
+import { statusLabel, statusVariant } from '../format';
 
-type Tab = TransferStatus | 'all';
+type Tab = ProformaStatus | 'all' | 'exceptions';
 const tabs: { key: Tab; label: string }[] = [
-  { key: 'review', label: 'Needs review' },
-  { key: 'awaiting', label: 'Awaiting payment' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
-  { key: 'all', label: 'All' },
+  { key: 'receipt_submitted', label: 'Needs review' }, { key: 'awaiting_second_approval', label: 'Second approval' }, { key: 'open', label: 'Awaiting payment' },
+  { key: 'approved', label: 'Approved' }, { key: 'rejected', label: 'Rejected' }, { key: 'expired', label: 'Expired' }, { key: 'all', label: 'All' }, { key: 'exceptions', label: 'Exceptions' },
 ];
-const emptyText: Record<Tab, string> = {
-  review: 'Nothing to review. Transfers customers report as paid show up here.',
-  awaiting: 'No proforma invoices are waiting for payment.',
-  approved: 'No approved transfers yet.',
-  rejected: 'No rejected transfers.',
-  all: 'No bank transfers yet.',
+const emptyText: Record<Exclude<Tab, 'exceptions'>, string> = {
+  receipt_submitted: 'Nothing to review. Receipts customers upload show up here.', awaiting_second_approval: 'No transfer is waiting for a second approver.',
+  open: 'No proforma is waiting for payment.', approved: 'No approved transfers yet.', rejected: 'No rejected transfers.', expired: 'No expired proformas.', all: 'No bank transfers yet.',
 };
 
-/**
- * Finance checks bank-transfer orders against the bank statement and approves them (activating the products) or rejects them.
- * UI only for now: the data is sample data and every decision lives in page state until the API exists.
- */
+/** Finance checks each receipt against the bank statement, then approves (opening the products) or rejects with a reason. */
 export function BankTransfersPage() {
   const { manage } = useCan();
-  const [rows, setRows] = useState<BankTransfer[]>(sampleTransfers);
-  const [tab, setTab] = useState<Tab>('review');
+  const queue = useAsync(() => listQueue(), []);
+  const [tab, setTab] = useState<Tab>('receipt_submitted');
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const count = (s: TransferStatus) => rows.filter((r) => r.status === s).length;
-  const overdue = rows.filter(isOverdue);
-  const thisMonth = rows.filter((r) => r.status === 'approved' && r.decision && new Date(r.decision.at).getMonth() === new Date().getMonth());
-  const outstanding = rows.filter((r) => r.status === 'awaiting' || r.status === 'review').reduce((s, r) => s + r.total, 0);
+  const rows = queue.data ?? [];
+  const count = (s: ProformaStatus) => rows.filter((r) => r.status === s).length;
+  const flash = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(null), 6000); };
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return rows
-      .filter((r) => tab === 'all' || r.status === tab)
-      .filter((r) => !needle || [r.proforma, r.orderNumber, r.organisation.name, r.organisation.publicCode, r.billingEmail].some((v) => v.toLowerCase().includes(needle)))
-      // Oldest first while open: the longest-waiting customer is handled first.
-      .sort((a, b) => (tab === 'review' || tab === 'awaiting' ? a.issuedAt.localeCompare(b.issuedAt) : b.issuedAt.localeCompare(a.issuedAt)));
+    return rows.filter((r) => tab === 'all' || r.status === tab)
+      .filter((r) => !needle || [r.number, r.reference, r.organisation].some((v) => v.toLowerCase().includes(needle)));
   }, [rows, tab, q]);
-
-  const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(null), 4000); };
-  const update = (id: string, patch: Partial<BankTransfer>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-
-  const approve = (t: BankTransfer, i: ApproveInput) => {
-    update(t.id, { status: 'approved', decision: { by: 'You', at: new Date().toISOString(), amountReceived: i.amountReceived, bankReference: i.bankReference, valueDate: i.valueDate, note: i.note || undefined } });
-    setOpenId(null);
-    flash(`${t.proforma} approved. ${t.organisation.name} now has access.`);
-  };
-  const reject = (t: BankTransfer, reason: string, note: string) => {
-    update(t.id, { status: 'rejected', decision: { by: 'You', at: new Date().toISOString(), reason, note: note || undefined } });
-    setOpenId(null);
-    flash(`${t.proforma} rejected. The customer was told why.`);
-  };
-  const remind = (t: BankTransfer) => flash(`Reminder sent to ${t.billingEmail}.`);
-
-  const opened = rows.find((r) => r.id === openId) ?? null;
+  const outstanding = rows.filter((r) => r.status === 'open' || r.status === 'receipt_submitted' || r.status === 'awaiting_second_approval').reduce((s, r) => s + Math.round(Number(r.amountDue) * 100), 0) / 100;
 
   return (
     <>
-      <PageHeader title="Bank transfers" subtitle="Match bank-transfer orders against the statement, then approve to activate them or reject." />
-
+      <PageHeader title="Bank transfers" subtitle="Match each receipt against the bank statement, then approve to open the products or reject with a reason." />
+      {!manage && <ReadOnlyNote />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Needs review" value={count('review')} hint="customer reported as paid" icon={SearchCheck} />
-        <StatCard label="Awaiting payment" value={count('awaiting')} hint={`${overdue.length} overdue`} icon={Hourglass} />
-        <StatCard label="Outstanding" value={aed2(outstanding)} hint="open proforma invoices" icon={Landmark} />
-        <StatCard label="Approved this month" value={thisMonth.length} hint={aed2(thisMonth.reduce((s, r) => s + (r.decision?.amountReceived ?? r.total), 0))} icon={CheckCircle2} />
+        <StatCard label="Needs review" value={count('receipt_submitted')} hint="receipt uploaded" icon={SearchCheck} />
+        <StatCard label="Second approval" value={count('awaiting_second_approval')} hint="large amounts" icon={CheckCircle2} />
+        <StatCard label="Awaiting payment" value={count('open')} hint="proforma issued" icon={Hourglass} />
+        <StatCard label="Outstanding" value={aedText(outstanding)} hint="not yet confirmed" icon={Landmark} />
       </div>
-
-      {notice && (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800 dark:border-green-400/30 dark:bg-green-400/15 dark:text-green-200">
-          <CheckCircle2 className="h-4 w-4" aria-hidden /> {notice}
-        </p>
-      )}
-
-      <Panel
-        title="Transfers"
-        action={<SearchInput value={q} onChange={setQ} placeholder="Search proforma, order, organisation…" />}
-      >
-        <div role="tablist" aria-label="Filter by status" className="flex gap-1 overflow-x-auto border-b px-4">
-          {tabs.map(({ key, label }) => {
-            const n = key === 'all' ? rows.length : count(key);
-            const active = tab === key;
-            return (
-              <button
-                key={key} type="button" role="tab" aria-selected={active} onClick={() => setTab(key)}
-                className={cn('-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors',
-                  active ? 'border-brand text-ink' : 'border-transparent text-muted-foreground hover:text-ink')}
-              >
-                {label}
-                <span className={cn('rounded-full px-2 py-0.5 text-xs', active ? 'bg-brand-soft text-brand' : 'bg-muted text-muted-foreground')}>{n}</span>
-              </button>
-            );
-          })}
-        </div>
-        {visible.length
-          ? <BankTransfersTable rows={visible} onOpen={(t) => setOpenId(t.id)} />
-          : <EmptyState icon={q ? SearchCheck : Clock} text={q ? 'No transfers match your search.' : emptyText[tab]} />}
+      {notice && <Notice kind="ok">{notice}</Notice>}
+      <Panel title="Transfers" action={tab !== 'exceptions' ? <SearchInput value={q} onChange={setQ} placeholder="Search proforma, reference, organisation…" /> : undefined}>
+        <Tabs label="Filter by status" value={tab} onChange={setTab} tabs={tabs.map((t) => ({ ...t, count: t.key === 'exceptions' ? undefined : t.key === 'all' ? rows.length : count(t.key) }))} />
+        {tab === 'exceptions' ? <ExceptionsPanel canManage={manage} onChanged={flash} onOpenProforma={setOpenId} /> : (
+          <AsyncBoundary status={queue.status} error={queue.error} onRetry={queue.reload} isEmpty={!visible.length} emptyIcon={q ? SearchCheck : Clock} emptyText={q ? 'No transfers match your search.' : emptyText[tab]}>
+            <Table>
+              <THead><Tr className="hover:bg-transparent"><Th className="pl-6">Proforma</Th><Th>Organisation</Th><Th>Amount</Th><Th>Status</Th><Th>Receipt</Th><Th>Valid until</Th><Th className="pr-6 text-right">Actions</Th></Tr></THead>
+              <TBody>
+                {visible.map((r) => (
+                  <Tr key={r.id}>
+                    <Td className="pl-6"><p className="font-medium">{r.number}</p><p className="font-mono text-xs text-muted-foreground">{r.reference}</p></Td>
+                    <Td>{r.organisation}</Td><Td>{aedText(r.amountDue)}</Td>
+                    <Td><Badge variant={statusVariant[r.status]}>{statusLabel[r.status]}</Badge>{r.openExceptions > 0 && <Badge variant="warning" className="ml-1">{r.openExceptions} exception{r.openExceptions > 1 ? 's' : ''}</Badge>}</Td>
+                    <Td className="text-muted-foreground">{r.receipt ? `Claims ${aedText(r.receipt.claimedAmount)}` : 'None yet'}</Td>
+                    <Td className="whitespace-nowrap text-muted-foreground">{dateText(r.validUntil)}</Td>
+                    <Td className="pr-6 text-right"><Button size="sm" variant={r.status === 'receipt_submitted' || r.status === 'awaiting_second_approval' ? 'default' : 'outline'} onClick={() => setOpenId(r.id)}>{manage && (r.status === 'receipt_submitted' || r.status === 'awaiting_second_approval') ? 'Review' : 'View'}</Button></Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          </AsyncBoundary>
+        )}
       </Panel>
-
-      <ReviewSheet transfer={opened} canDecide={manage} onClose={() => setOpenId(null)} onApprove={approve} onReject={reject} onRemind={remind} />
+      <ReviewSheet id={openId} canDecide={manage} onClose={() => setOpenId(null)} onChanged={(m) => { setOpenId(null); queue.reload(); flash(m); }} />
     </>
   );
 }
