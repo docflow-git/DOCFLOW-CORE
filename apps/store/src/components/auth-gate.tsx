@@ -1,21 +1,28 @@
 "use client";
 
+import { AlertCircle, RotateCw } from "lucide-react";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ALL_PRODUCTS_URL, OPEN_TO_NON_OWNERS } from "@/lib/account";
+import logo from "@/assets/My_DocFlow_CC_Cranera_Logo.png";
+import { OPEN_TO_NON_OWNERS } from "@/lib/account";
 import { captureInviteToken, INVITE_PATH } from "@/lib/invite-token";
 import { initAuth } from "@/lib/keycloak";
 import { loadOrganisations } from "@/lib/orgs";
 
 type Gate = "loading" | "ready" | "error";
 
+/** Where a signed-in user with no organisation goes: registering their company. */
+const CREATE_ORG_PATH = "/organisations/new";
+
 /**
  * Renders children only once the visitor may see the page.
  *  - /invite/accept: open without sign-in (the invitation is shown first). Its #token is moved to sessionStorage and removed
  *    from the address bar BEFORE Keycloak starts, so it never ends up in a redirect_uri or any other URL.
  *  - /organisations/new: any signed-in user (to create their first organisation).
- *  - everything else: signed in AND a member (owner, admin or member) of at least one organisation; anyone else is sent to the
- *    website's All products page. Which pages a role sees is the sidebar's job; the API enforces it either way.
+ *  - everything else: signed in AND a member (owner, admin or member) of at least one organisation. A signed-in user with no
+ *    organisation yet is sent to /organisations/new to register their company. Which pages a role sees is the sidebar's job;
+ *    the API enforces it either way.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -39,7 +46,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (orgs.length > 0) {
           memberVerified.current = true;
           setGate("ready");
-        } else window.location.replace(ALL_PRODUCTS_URL);
+        } else window.location.replace(CREATE_ORG_PATH);
       })
       .catch(() => alive && setGate("error"));
     return () => {
@@ -57,14 +64,43 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (gate === "error" || slow) {
     return (
-      <div role="alert" className="mx-auto mt-24 max-w-md space-y-2 text-center text-sm text-muted-foreground">
-        <p className="m-0 font-medium text-foreground">We could not load your account.</p>
-        <p className="m-0">Sign-in or the DocFlow API is not answering. Check that Keycloak and the API are running, then refresh the page.</p>
-      </div>
+      <FullScreen>
+        <div role="alert" className="flex max-w-sm flex-col items-center text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+            <AlertCircle className="size-6" aria-hidden />
+          </span>
+          <p className="m-0 mt-4 text-base font-semibold text-foreground">We could not load your account</p>
+          <p className="m-0 mt-1.5 text-sm text-muted-foreground">Sign-in or the DocFlow API is not answering. Check that Keycloak and the API are running, then try again.</p>
+          <button type="button" onClick={() => window.location.reload()}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110">
+            <RotateCw className="size-4" aria-hidden /> Try again
+          </button>
+        </div>
+      </FullScreen>
     );
   }
   if (gate !== "ready") {
-    return <p role="status" className="mx-auto mt-24 text-center text-sm text-muted-foreground">Loading your account…</p>;
+    return (
+      <FullScreen>
+        <div role="status" className="flex flex-col items-center">
+          <span className="relative block size-12" aria-hidden>
+            <span className="absolute inset-0 rounded-full border-4 border-[#ede5ff]" />
+            <span className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-[#5b3bc2] border-r-[#8765d7]" />
+          </span>
+          <p className="m-0 mt-5 text-sm font-medium text-muted-foreground">Loading your account…</p>
+        </div>
+      </FullScreen>
+    );
   }
   return <>{children}</>;
+}
+
+/** White full-page backdrop with the logo on top and the content in the middle (loading and error states). */
+function FullScreen({ children }: { children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-10 bg-white px-6">
+      <Image src={logo} alt="My DocFlow" priority className="h-11 w-auto" />
+      {children}
+    </div>
+  );
 }
