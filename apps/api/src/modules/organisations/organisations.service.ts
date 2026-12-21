@@ -145,7 +145,7 @@ export class OrganisationsService {
     return { defaultOrganisationId: orgId };
   }
 
-  /** GET /v1/organisations/:id/subscriptions (owner only: OwnerGuard). Every subscription of the organisation, newest first. */
+  /** GET /v1/organisations/:id/subscriptions (owner only: OwnerGuard). Every real subscription of the organisation, newest first (abandoned checkouts are left out). */
   async subscriptions(orgId: string) {
     const rows: Record<string, any>[] = await this.ds.query( // eslint-disable-line @typescript-eslint/no-explicit-any
       `SELECT s.id, s.product_code AS "productCode", pr.name AS "productName", pr.app_url AS "productUrl",
@@ -155,20 +155,24 @@ export class OrganisationsService {
               s.created_at AS "createdAt"
          FROM subscriptions s JOIN plans p ON p.id = s.plan_id JOIN products pr ON pr.code = s.product_code
         WHERE s.org_id = $1
+          AND s.status <> 'incomplete_expired'                       -- an abandoned checkout is not a subscription
+          AND (s.status <> 'incomplete' OR EXISTS (                   -- an unpaid attempt shows only while its order is still open
+                SELECT 1 FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                 WHERE oi.subscription_id = s.id AND o.status IN ('pending_payment','awaiting_transfer','partially_paid')))
         ORDER BY s.created_at DESC, s.id`,
       [orgId],
     );
     return rows.map((r) => ({ ...r, accessStatus: accessStatus(r.status, r.trialEnd), endsAt: accessEndsAt(r.status, r.trialEnd, r.currentPeriodEnd) }));
   }
 
-  /** GET /v1/organisations/:id/invoices (owner only: OwnerGuard). The organisation's Stripe invoices, newest first. */
+  /** GET /v1/organisations/:id/invoices (owner only: OwnerGuard). Paid and refunded invoices only. Void and unpaid attempts stay in Admin. */
   invoices(orgId: string) {
     return this.ds.query(
       `SELECT id, invoice_number AS "invoiceNumber", product_code AS "productCode", plan_name AS "planName", status, currency,
               amount_due AS "amountDue", amount_paid AS "amountPaid", tax_amount AS "taxAmount",
               period_start AS "periodStart", period_end AS "periodEnd", issued_at AS "issuedAt", paid_at AS "paidAt",
               hosted_invoice_url AS "hostedInvoiceUrl", invoice_pdf_url AS "invoicePdfUrl", receipt_url AS "receiptUrl"
-         FROM transactions WHERE org_id = $1
+         FROM transactions WHERE org_id = $1 AND status IN ('paid', 'refunded')
         ORDER BY issued_at DESC, id
         LIMIT 200`,
       [orgId],
