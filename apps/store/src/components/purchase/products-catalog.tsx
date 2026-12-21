@@ -3,46 +3,67 @@
 import Link from "next/link";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { cn } from "@docflow/ui";
-import { PRODUCTS, productInCart, useCart } from "@/lib/cart";
-import { useSelectedOrg } from "@/lib/orgs";
+import { productInCart, useCart } from "@/lib/cart";
+import { fromPrice, useCatalogue } from "@/lib/catalogue";
+import { metaFor } from "@/lib/products";
+import { useCurrentOrg, useSelectedOrg } from "@/lib/orgs";
 import { DashboardShell } from "../dashboard-shell";
-import { btnPrimary, CheckList, InfoStrip, Pill, ProductMark } from "./ui";
+import { btnOutline, btnPrimary, CheckList, InfoStrip, Pill, ProductMark } from "./ui";
 
-/** My Products: one entry point. Open product goes to the plans or overview, or the pre-order for Workspace. */
+/** My Products: every product Core publishes, with its live "from" price. A product with no public plan says so: no price is invented. */
 export function ProductsCatalog() {
   const cart = useCart();
   const org = useSelectedOrg();
+  const current = useCurrentOrg();
+  const { status, catalogue, error, reload } = useCatalogue();
+  const held = new Map((current?.products ?? []).map((p) => [p.code, p.status]));
 
   return (
     <DashboardShell>
       <div>
         <h1 className="m-0 text-2xl font-medium sm:text-3xl">My Products</h1>
-        <p className="m-0 mt-1 text-sm text-muted-foreground">One account. All your business solutions, for {org}.</p>
+        <p className="m-0 mt-1 text-sm text-muted-foreground">One account. All your business solutions{org ? `, for ${org}` : ""}.</p>
       </div>
 
       <InfoStrip icon={<ShieldCheck />} tone="violet">
-        <strong className="font-medium">Open product</strong> goes straight into a product your organization subscribes to, with no extra sign-up or sign-in. Otherwise it opens the product’s plans and prices. A pre-order opens its order details. Each product keeps its own data.
+        <strong className="font-medium">Open product</strong> shows the plans DocFlow publishes today, with their prices. Each product keeps its own data.
       </InfoStrip>
 
+      {status === "loading" && !catalogue && <p role="status" aria-busy="true" className="m-0 rounded-2xl border border-dashed border-border bg-muted/50 px-4 py-10 text-center text-sm text-muted-foreground">Loading products…</p>}
+      {status === "error" && !catalogue && (
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-8 text-center text-sm">
+          <p className="m-0 font-medium text-destructive">We could not load the products.</p>
+          <p className="m-0 mt-1 text-xs text-muted-foreground">{error}</p>
+          <button type="button" onClick={reload} className={cn(btnOutline, "mt-3")}>Try again</button>
+        </div>
+      )}
+      {catalogue && catalogue.products.length === 0 && <p className="m-0 rounded-2xl border border-dashed border-border bg-muted/50 px-4 py-10 text-center text-sm text-muted-foreground">No products are published yet.</p>}
+
       <div className="grid gap-5 lg:grid-cols-2">
-        {PRODUCTS.map((p) => {
-          const inCart = productInCart(cart, p.id);
+        {catalogue?.products.map((p) => {
+          const meta = metaFor(p.code);
+          const inCart = productInCart(cart, p.code);
+          const price = fromPrice(p);
+          const status = held.get(p.code);
           return (
-            <article key={p.id} className={cn("flex flex-col rounded-2xl border bg-white p-5", inCart ? "border-primary" : "border-border")}>
+            <article key={p.code} className={cn("flex flex-col rounded-2xl border bg-white p-5", inCart ? "border-primary" : "border-border")}>
               <div className="flex items-start gap-3">
-                <ProductMark letter={p.letter} />
+                <ProductMark letter={meta.letter} />
                 <div className="min-w-0 flex-1">
                   <h2 className="m-0 text-lg font-medium">{p.name}</h2>
-                  <p className="m-0 text-xs text-muted-foreground">{p.from}</p>
+                  <p className="m-0 text-xs text-muted-foreground">{price ? `${price} · prices exclude VAT` : "Not on sale yet"}</p>
                 </div>
-                {inCart ? <Pill tone="success">In cart</Pill> : <Pill tone={p.idleStatus === "Pre-order available" ? "violet" : "muted"}>{p.idleStatus}</Pill>}
+                {inCart ? <Pill tone="success">In cart</Pill> : status && status !== "none" ? <Pill tone="info">{status}</Pill> : <Pill>{p.onSale ? "Not subscribed" : "Not on sale"}</Pill>}
               </div>
-              <p className="m-0 mt-4 text-sm text-muted-foreground">{p.description}</p>
-              <CheckList items={p.features} className="mb-5 mt-3" />
-              <Link href={p.href} className={cn(btnPrimary, "mt-auto h-11 w-full")}>
+              {meta.blurb && <p className="m-0 mt-4 text-sm text-muted-foreground">{meta.blurb}</p>}
+              {meta.features.length > 0 && <CheckList items={meta.features} className="mb-5 mt-3" />}
+              {p.code === "suite" && !p.onSale && (
+                <p className="m-0 mb-4 rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">Suite plans, including HR and Inventory modules, will be updated.</p>
+              )}
+              <Link href={meta.href} className={cn(btnPrimary, "mt-auto h-11 w-full")}>
                 Open product <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <p className="m-0 mt-2 text-center text-xs text-muted-foreground">{inCart ? "In your cart. Opens your selection" : p.hint}</p>
+              <p className="m-0 mt-2 text-center text-xs text-muted-foreground">{inCart ? "In your cart. Opens your selection" : p.onSale ? "Opens plans and prices" : "Opens the product page"}</p>
             </article>
           );
         })}
