@@ -15,3 +15,21 @@ infra/keycloak/env/*.env
 # Keycloak provider jars (built by pnpm build:keycloak)
 infra/keycloak/providers/
 infra/keycloak/extensions/*/target/
+
+# Local docs: not part of this repo (kept on disk, never pushed)
+/DocFlow-Billing-Completion-Report.md
+/DocFlow-Billing-Implementation-Master-Prompt.md
+/DocFlow-Billing-Payments-Implementation-v1.2-2026-12-20.md
+/DocFlow-Billing-Payments-Implementation-v1.2-2026-12-20.pdf
+/DocFlow-Billing-Payments-Recommendation-v1.0-2026-12-19.pdf
+/DocFlow-Billing-Payments-Recommendation-v1.0.md
+/DocFlow-Billing-Payments-Recommendation-v1.1-2026-12-18-redesign.pdf
+/DocFlow-Billing-Payments-Recommendation-v1.1-2026-12-18.pdf
+/DocFlow-Billing-Table-Design.md
+/STRIPE-CART-BASELINE.md
+/build-billing-implementation-pdf.py
+/build-billing-recommendation-pdf.py
+/build-billing-recommendation-pdf-v2.py
+/fonts/
+# In the DOCFLOW-CORE repo itself this is tracked (ignore only affects the workspace repo)
+/ANALYTICS-GTM.md
