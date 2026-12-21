@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Landmark, LayoutTemplate, TicketPercent, LayoutDashboard, Mail, Package, Receipt, ScrollText, Settings, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Building2, CreditCard, Landmark, LayoutTemplate, Puzzle, ShoppingCart, SlidersHorizontal, Wallet, TicketPercent, LayoutDashboard, Mail, Package, Receipt, ScrollText, Settings, Tags, Users, type LucideIcon } from 'lucide-react';
 
 /** The KYB app (KYB_WEB_URL in infra/keycloak/env). Its /platform screens sign in with the same staff realm: no second sign-in. */
 export const KYB_WEB_URL = (import.meta.env.VITE_KYB_WEB_URL ?? 'http://localhost:5174').replace(/\/+$/, '');
@@ -31,6 +31,10 @@ export const navSections: { title: string; items: NavItem[] }[] = [
       { label: 'Transactions', to: '/transactions', icon: Receipt },
       { label: 'Bank transfers', to: '/bank-transfers', icon: Landmark },
       { label: 'Coupons', to: '/coupons', icon: TicketPercent },
+      { label: 'Modules', to: '/modules', icon: Puzzle },
+      { label: 'Orders', to: '/orders', icon: ShoppingCart },
+      { label: 'Wallets', to: '/wallets', icon: Wallet },
+      { label: 'Billing settings', to: '/billing-settings', icon: SlidersHorizontal },
     ],
   },
   {
