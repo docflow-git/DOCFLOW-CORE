@@ -50,7 +50,7 @@ const SAMPLE_CREDITS = {
   ] as const,
   expiring: { amount: 0, earliest: null as string | null },
 };
-const SAMPLE_ADDRESS = {
+export const SAMPLE_ADDRESS = {
   company: "Sample Trading L.L.C",
   line1: "Office 101, Example Tower, Business Bay",
   city: "Dubai",
@@ -363,7 +363,7 @@ function ManageInvoices() {
 }
 
 /** Billing Address & Other Info: the address on invoices, with the airmail stripe underneath. */
-function BillingAddress() {
+export function BillingAddress() {
   const a = SAMPLE_ADDRESS;
   return (
     <>

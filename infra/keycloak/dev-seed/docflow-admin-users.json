@@ -17,7 +17,12 @@
       ],
       "realmRoles": [
         "platform_admin"
-      ]
+      ],
+      "clientRoles": {
+        "kyb-platform": [
+          "admin"
+        ]
+      }
     }
   ]
 }

@@ -74,7 +74,15 @@
           }
         }
       }
-    ]
+    ],
+    "client": {
+      "kyb-platform": [
+        {
+          "name": "admin",
+          "description": "Manages KYB industry templates"
+        }
+      ]
+    }
   },
   "defaultRole": {
     "name": "default-roles-docflow-admin"
@@ -127,6 +135,55 @@
       ]
     },
     {
+      "clientId": "kyb-platform",
+      "name": "DocFlow KYB Platform",
+      "description": "KYB platform admin screens (/platform). Staff, MFA. Access token aud kyb-platform-api, accepted by the KYB API on /v1/platform/* only.",
+      "baseUrl": "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/"
+      ],
+      "webOrigins": [
+        "$(env:KYB_WEB_URL:-http://localhost:5174)"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/",
+        "minimum.acr.value": "mfa",
+        "default.acr.values": "mfa"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "kyb-platform-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "kyb-platform-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "core-admin-api",
       "name": "DocFlow Core API (staff management)",
       "enabled": true,
@@ -138,7 +195,16 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "defaultClientScopes": ["web-origins", "service_account", "acr", "profile", "roles", "basic", "email", "kc-admin-api"]
+      "defaultClientScopes": [
+        "web-origins",
+        "service_account",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "kc-admin-api"
+      ]
     },
     {
       "clientId": "admin-cli",

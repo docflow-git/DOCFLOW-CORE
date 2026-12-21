@@ -471,6 +471,385 @@
           ]
         },
         "multivalued": false
+      },
+      {
+        "name": "displayName",
+        "displayName": "Display name",
+        "group": "personal",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "gender",
+        "displayName": "Gender",
+        "group": "personal",
+        "validations": {
+          "options": {
+            "options": [
+              "male",
+              "female",
+              "prefer-not-to-say"
+            ]
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "birthdate",
+        "displayName": "Date of birth",
+        "group": "personal",
+        "validations": {
+          "pattern": {
+            "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+            "error-message": "Use the date format YYYY-MM-DD."
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "language",
+        "displayName": "Language",
+        "group": "locale",
+        "validations": {
+          "options": {
+            "options": [
+              "en",
+              "ar"
+            ]
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "country",
+        "displayName": "Country",
+        "group": "locale",
+        "validations": {
+          "length": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "zoneinfo",
+        "displayName": "Time zone",
+        "group": "locale",
+        "validations": {
+          "length": {
+            "max": 64
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "address",
+        "displayName": "Address",
+        "group": "address",
+        "validations": {
+          "length": {
+            "max": 500
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "phoneNumber",
+        "displayName": "Phone number",
+        "group": "address",
+        "validations": {
+          "length": {
+            "max": 30
+          },
+          "pattern": {
+            "pattern": "^$|^[+0-9 ()-]{3,30}$",
+            "error-message": "Use digits, spaces, +, ( ) and - only."
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "mobileNumber",
+        "displayName": "Mobile number",
+        "group": "address",
+        "validations": {
+          "length": {
+            "max": 30
+          },
+          "pattern": {
+            "pattern": "^$|^[+0-9 ()-]{3,30}$",
+            "error-message": "Use digits, spaces, +, ( ) and - only."
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "phoneExtension",
+        "displayName": "Extension",
+        "group": "address",
+        "validations": {
+          "length": {
+            "max": 10
+          },
+          "pattern": {
+            "pattern": "^$|^[0-9]{1,10}$",
+            "error-message": "Digits only."
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "employeeId",
+        "displayName": "Employee ID",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 50
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "dateOfJoining",
+        "displayName": "Date of joining",
+        "group": "work",
+        "validations": {
+          "pattern": {
+            "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+            "error-message": "Use the date format YYYY-MM-DD."
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "seatingLocation",
+        "displayName": "Seating location",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "workLocation",
+        "displayName": "Work location",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "reportingTo",
+        "displayName": "Reporting to",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "designation",
+        "displayName": "Designation",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
+      },
+      {
+        "name": "department",
+        "displayName": "Department",
+        "group": "work",
+        "validations": {
+          "length": {
+            "max": 100
+          }
+        },
+        "permissions": {
+          "view": [
+            "admin",
+            "user"
+          ],
+          "edit": [
+            "admin",
+            "user"
+          ]
+        },
+        "multivalued": false
       }
     ],
     "groups": [
@@ -478,6 +857,23 @@
         "name": "user-metadata",
         "displayHeader": "User metadata",
         "displayDescription": "Attributes, which refer to user metadata"
+      },
+      {
+        "name": "personal",
+        "displayHeader": "Personal information",
+        "displayDescription": "Shown on the profile page of the DocFlow dashboard"
+      },
+      {
+        "name": "locale",
+        "displayHeader": "Locale information"
+      },
+      {
+        "name": "address",
+        "displayHeader": "Address information"
+      },
+      {
+        "name": "work",
+        "displayHeader": "Work information"
       }
     ]
   },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ChevronsUpDown, Clock, Home, LogOut, Menu, Moon, Search, ShieldCheck, Sun } from 'lucide-react';
+import { ChevronsUpDown, Clock, ExternalLink, Home, LogOut, Menu, Moon, Search, ShieldCheck, Sun } from 'lucide-react';
 import { Avatar, Button, ConfirmDialog, Sheet, SheetContent, SheetDescription, SheetTitle } from '@/shared/ui';
 import { cn } from '@/shared/lib/cn';
 import { useTheme } from '@/shared/hooks/useTheme';
@@ -85,7 +85,20 @@ function SidebarBody({ onSearch, onLogout, onNavigate }: { onSearch: () => void;
           <div key={s.title} className="mb-3">
             <p className="mb-1 px-3 pt-2 text-xs font-normal text-sidebar-muted">{s.title}</p>
             <div className="flex flex-col gap-0.5">
-              {s.items.map(({ label, to, icon: Icon }) => (
+              {s.items.map(({ label, to, icon: Icon, external }) => external ? (
+                <a
+                  key={to}
+                  href={to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={onNavigate}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Icon className="h-[18px] w-[18px]" /> <span className="flex-1">{label}</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-sidebar-muted" aria-hidden />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              ) : (
                 <NavLink
                   key={to}
                   to={to}

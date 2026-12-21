@@ -14,14 +14,15 @@ export type ThemeName = "docflow";
 
 export const themeNames: ThemeName[] = ["docflow"];
 
-export type KcEnvName = "DOCFLOW_PRIVACY_URL" | "DOCFLOW_TERMS_URL" | "DOCFLOW_WEBSITE_URL";
+export type KcEnvName = "DOCFLOW_PRIVACY_URL" | "DOCFLOW_TERMS_URL" | "DOCFLOW_WEBSITE_URL" | "DOCFLOW_GTM_ID";
 
-export const kcEnvNames: KcEnvName[] = ["DOCFLOW_PRIVACY_URL", "DOCFLOW_TERMS_URL", "DOCFLOW_WEBSITE_URL"];
+export const kcEnvNames: KcEnvName[] = ["DOCFLOW_PRIVACY_URL", "DOCFLOW_TERMS_URL", "DOCFLOW_WEBSITE_URL", "DOCFLOW_GTM_ID"];
 
 export const kcEnvDefaults: Record<KcEnvName, string> = {
   "DOCFLOW_PRIVACY_URL": "https://www.docflow.ae/privacy-policy",
   "DOCFLOW_TERMS_URL": "https://www.docflow.ae/terms-conditions",
-  "DOCFLOW_WEBSITE_URL": "https://docflow.ae"
+  "DOCFLOW_WEBSITE_URL": "https://docflow.ae",
+  "DOCFLOW_GTM_ID": ""
 };
 
 /**

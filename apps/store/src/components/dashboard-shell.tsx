@@ -12,7 +12,7 @@ import { orgInitials, selectOrg, useCurrentOrg, useOrganisations } from "@/lib/o
 import dashboardLogo from "@/assets/My_DocFlow.png";
 
 /** `ownerOnly`: hidden unless the user owns the selected organization (UX only: the API refuses non-owners either way). */
-type NavItem = { label: string; icon: LucideIcon; href?: string; ownerOnly?: boolean };
+type NavItem = { label: string; icon: LucideIcon; href: string; ownerOnly?: boolean };
 const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Main",
@@ -33,14 +33,6 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { label: "Referral Program", href: "/refer-and-earn", icon: Users, ownerOnly: true },
     ],
   },
-  {
-    title: "Account",
-    items: [
-      { label: "My Account", icon: User },
-      { label: "Notifications", href: "/notifications", icon: Bell },
-      { label: "Settings", href: "/settings", icon: Settings },
-    ],
-  },
 ];
 
 const itemClass = (active: boolean) =>
@@ -55,6 +47,7 @@ export function navFor(role: "owner" | "admin" | "member" | undefined) {
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const nav = navFor(useCurrentOrg()?.role);
+  const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
     <div className="flex h-full flex-col bg-brand text-white">
       <div className="flex h-20 items-center px-6">
@@ -68,12 +61,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <p className="m-0 px-3 pb-2 text-xs font-bold uppercase tracking-wider text-white">{group.title}</p>
             <div className="flex flex-col gap-1">
               {group.items.map(({ label, href, icon: Icon }) => {
-                const active = href !== undefined && (pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)));
-                const content = (<><Icon className="size-5" aria-hidden />{label}</>);
-                return href ? (
-                  <Link key={label} href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={itemClass(active)}>{content}</Link>
-                ) : (
-                  <button key={label} type="button" onClick={() => void getKeycloak().accountManagement()} className={itemClass(false)}>{content}</button>
+                const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+                return (
+                  <Link key={label} href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={itemClass(active)}>
+                    <Icon className="size-5" aria-hidden />{label}
+                  </Link>
                 );
               })}
             </div>
@@ -81,6 +73,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="space-y-1 border-t border-white/10 p-3">
+        <Link href="/settings" onClick={onNavigate} aria-current={settingsActive ? "page" : undefined} className={itemClass(settingsActive)}>
+          <Settings className="size-5" aria-hidden /> Settings
+        </Link>
         <a href="mailto:support@docflow.ae" className={itemClass(false)}>
           <HelpCircle className="size-5" aria-hidden /> Help and support
         </a>
@@ -185,8 +180,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </button>
           <OrgSwitcher />
           <div className="relative hidden max-w-sm flex-1 md:block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <input type="search" placeholder="Search products, invoices..." aria-label="Search" className="h-10 w-full rounded-xl border border-border bg-white pl-9 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input type="search" placeholder="Search products, invoices..." aria-label="Search" className="h-12 w-full rounded-xl border border-border bg-white pl-10 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring" />
           </div>
           <div className="ml-auto flex items-center gap-2">
             <Link href="/products/cart" aria-label={`Cart, ${inCart} item${inCart === 1 ? "" : "s"}`} className="relative grid size-10 place-items-center rounded-xl hover:bg-accent">

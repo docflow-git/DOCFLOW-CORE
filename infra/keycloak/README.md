@@ -257,12 +257,14 @@ A missing secret variable makes the import fail; it never falls back to a dev se
 | docflow | `crm-api` | confidential, service account only | CRM backend (3000) calling Core `/internal/*` |
 | docflow-admin | `core-admin` | public, PKCE S256 | Core Admin (5180) |
 | docflow-admin | `core-admin-api` | confidential, service account | Core API (invites and manages staff) |
+| docflow-admin | `kyb-platform` | public, PKCE S256, MFA (`acr = mfa`) | KYB platform admin screens (`KYB_WEB_URL/platform/`, exact redirect URI). Client role `admin`: manages KYB industry templates |
 
 ## Audience rules
 
 - Core API accepts tokens with `aud = core-api` (`/v1`, `/internal`).
 - KYB API accepts tokens with `aud = kyb-api` (`kyb-web` tokens carry both `core-api` and `kyb-api`).
 - CRM API accepts tokens with `aud = crm-api` (`crm-web` tokens carry both `core-api` and `crm-api`).
+- KYB API `/v1/platform/*` accepts only `docflow-admin` realm tokens with `aud = kyb-platform-api` and `azp = kyb-platform` (role `resource_access.kyb-platform.roles` contains `admin`). No other KYB route accepts them.
 - `/admin` accepts only `docflow-admin` realm tokens (`platform_admin` or `support`), and with `STAFF_MFA_ENFORCED=true` only tokens with `acr = mfa` (else `403 MFA_REQUIRED`).
 - `/webhooks/stripe` is verified by the Stripe signature, not Keycloak.
 

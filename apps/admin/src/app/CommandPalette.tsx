@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui';
-import { navFor } from './nav';
+import { navFor, type NavItem } from './nav';
 import { useAdminMe } from './AdminMe';
 
 /** Ctrl/⌘+K "go to" palette. */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [q, setQ] = useState('');
   const navigate = useNavigate();
+  /** In-app routes navigate; another DocFlow app (KYB templates) opens in a new tab. */
+  const go = (item: NavItem) => (item.external ? window.open(item.to, '_blank', 'noopener,noreferrer') : navigate(item.to));
   useEffect(() => { if (!open) setQ(''); }, [open]);
   const { me } = useAdminMe();
   const items = navFor(me?.roles ?? []).flatMap((s) => s.items).filter((n) => n.label.toLowerCase().includes(q.toLowerCase()));
@@ -23,22 +25,22 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && items[0]) { navigate(items[0].to); onOpenChange(false); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && items[0]) { go(items[0]); onOpenChange(false); } }}
             placeholder="Go to…"
             className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
         <ul className="max-h-72 overflow-y-auto p-2">
-          {items.map(({ label, to, icon: Icon }) => (
+          {items.map((item) => { const { label, to, icon: Icon } = item; return (
             <li key={to}>
               <button
-                onClick={() => { navigate(to); onOpenChange(false); }}
+                onClick={() => { go(item); onOpenChange(false); }}
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon className="h-4 w-4" /> {label}
               </button>
             </li>
-          ))}
+          ); })}
           {!items.length && <li className="px-3 py-6 text-center text-sm text-muted-foreground">No results</li>}
         </ul>
       </DialogContent>
