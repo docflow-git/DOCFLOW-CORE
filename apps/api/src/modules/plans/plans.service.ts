@@ -46,6 +46,7 @@ export class PlansService {
       trialDays: p.trialDays,
       features: p.features,
       maxUsers: p.maxUsers,
+      planFamilyCode: p.planFamilyCode,
     }));
   }
 
@@ -62,7 +63,14 @@ export class PlansService {
     if (await this.repo.existsBy({ code: dto.code })) {
       throw new ConflictException({ message: "A plan with this code already exists", code: "PLAN_EXISTS" });
     }
-    const created = await this.repo.save(this.repo.create({ ...dto, priceAmount: dec(dto.priceAmount), status: "draft", createdBy: actor.id }));
+    const planFamilyCode = dto.planFamilyCode ?? dto.code.replace(/_(monthly|yearly|annual|annually)$/, "");
+    let created: Plan;
+    try {
+      created = await this.repo.save(this.repo.create({ ...dto, planFamilyCode, priceAmount: dec(dto.priceAmount), status: "draft", createdBy: actor.id }));
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new ConflictException({ message: "This plan already has a price for that billing period", code: "PLAN_PERIOD_EXISTS" });
+      throw e;
+    }
     await this.audit(actor, "plan.created", created.id, { status: [null, "draft"], priceAmount: [null, dec(dto.priceAmount)] }, { code: created.code, product: created.productCode });
     return this.get(created.id);
   }
@@ -79,7 +87,12 @@ export class PlansService {
     }
     if (!Object.keys(changes).length) return before;
 
-    await this.repo.update({ id }, next);
+    try {
+      await this.repo.update({ id }, next);
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new ConflictException({ message: "This plan already has a price for that billing period", code: "PLAN_PERIOD_EXISTS" });
+      throw e;
+    }
     // Old and new price are kept in the audit trail (changes.priceAmount = [old, new]).
     const priceChanged = ["priceAmount", "currency", "billingInterval", "intervalCount", "vatInclusive"].some((f) => f in changes);
     await this.audit(actor, "plan.updated", id, changes, { code: before.code, ...(before.status === "active" && priceChanged && { appliesTo: "new subscribers only" }) });
