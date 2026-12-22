@@ -8,7 +8,7 @@ import { cn } from "@docflow/ui";
 import type { CatalogueExtra, CatalogueFamily, CatalogueProduct } from "@/lib/billing-api";
 import { addToCart, cartEntryFor, removeFromCart, useCart, type CartEntry } from "@/lib/cart";
 import { annualToggleLabel, findProduct, perLabel, planIdFor, priceFor, productHasYearly, useCatalogue, yearlyBadge, type Interval } from "@/lib/catalogue";
-import { aed } from "@/lib/format";
+import { aed, unlockLabels } from "@/lib/format";
 import { metaFor } from "@/lib/products";
 import { useSelectedOrg } from "@/lib/orgs";
 import { BigPrice, BillingToggle, btnOutline, btnPrimary, CheckList, InfoStrip, Panel, Pill, PurchaseFrame, Split, SummaryLine } from "./ui";
@@ -154,7 +154,7 @@ function Configurator({ product }: { product: CatalogueProduct }) {
 
             {family && includedModules.length > 0 && (
               <Panel title="Included in your plan" subtitle={`${family.name}. Included modules are never charged.`}>
-                <CheckList items={includedModules.map((e) => <>{e.name}{e.description ? <span className="text-muted-foreground"> · {e.description}</span> : null}</>)} />
+                <CheckList items={includedModules.map((e) => <>{e.name}{e.description ? <span className="text-muted-foreground"> · {e.description}</span> : null}{unlockLabels(e.unlocks).length > 0 && <span className="block text-xs text-muted-foreground">{unlockLabels(e.unlocks).join(" · ")}</span>}</>)} />
               </Panel>
             )}
 
@@ -170,6 +170,7 @@ function Configurator({ product }: { product: CatalogueProduct }) {
                           <span>
                             <span className="block font-medium">{e.name}</span>
                             {e.description && <span className="block text-xs text-muted-foreground">{e.description}</span>}
+                            {unlockLabels(e.unlocks).length > 0 && <CheckList className="mt-2 space-y-1 text-xs" items={unlockLabels(e.unlocks)} />}
                           </span>
                         </label>
                         <p className="m-0 shrink-0 text-sm font-medium">{price ? `${aed(price)} / ${perLabel(interval)}` : "Not sold for this period"}</p>
