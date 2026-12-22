@@ -89,7 +89,7 @@ export function BillingSettingsPage() {
                 </div>
                 <div className="flex items-center gap-3 text-sm"><Switch checked={f.workspace} disabled={ro} onChange={(v) => setF({ ...f, workspace: v })} label="Workspace charging" /> Charge per workspace</div>
               </Section>
-              <Section title="Bank account shown on proformas" description="Customers see these lines on the proforma they pay against. The preview on the right updates as you type. Do not enter anything private.">
+              <Section title="Bank account shown on proformas" description="Customers see these lines on the proforma they pay against. Lines labelled Company, Address and TRN form the issuer block at the top of the proforma; every other line (Account name, Bank, IBAN, SWIFT…) is shown as a bank line. The preview on the right updates as you type. Do not enter anything private.">
                 <div className="grid gap-2">
                   {f.bank.map((r, i) => (
                     <div key={i} className="flex gap-2">
