@@ -35,7 +35,7 @@ export interface PricedCart {
   subtotal: Fils; discount: Fils; vat: Fils; total: Fils; walletApplied: Fils; due: Fils;
 }
 
-const inScope = (rule: DiscountRule, t: LineType): boolean =>
+export const inScope = (rule: DiscountRule, t: LineType): boolean =>
   rule.recurringOnly && t === "fee" ? false
   : rule.appliesTo === "order" ? true
   : rule.appliesTo === "plan" ? t === "plan" || t === "module"
