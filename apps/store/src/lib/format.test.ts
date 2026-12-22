@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aed, dateLabel, formatDecimal, isZero, ratePercent } from "./format";
+import { aed, dateLabel, formatDecimal, isZero, ratePercent, unlockLabels } from "./format";
 
 describe("money formatting (strings, never floats)", () => {
   it("groups and pads decimals", () => {
@@ -37,5 +37,15 @@ describe("money formatting (strings, never floats)", () => {
   it("formats dates and tolerates bad ones", () => {
     expect(dateLabel("2026-12-20T10:00:00Z")).toMatch(/2026/);
     expect(dateLabel("nope")).toBe("-");
+  });
+});
+
+describe("unlockLabels", () => {
+  it("turns what an item unlocks into readable lines", () => {
+    expect(unlockLabels({ tasks: true, projects: 10, maxSeats: 5, report_type: "full" })).toEqual(["Tasks", "Projects: 10", "Max seats: 5", "Report type: full"]);
+  });
+  it("leaves out what is not unlocked, and copes with nothing", () => {
+    expect(unlockLabels({ tasks: false, notes: "" })).toEqual([]);
+    expect(unlockLabels(null)).toEqual([]);
   });
 });
