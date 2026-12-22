@@ -73,6 +73,25 @@ d("billing (database)", () => {
 
   const WORKED = () => [line(ids.adv, { modules: [ids.hr] }), line(ids.kyb, { addons: [{ extraId: ids.addon, quantity: 2 }] }), line(ids.ws)];
 
+  describe("plan features: what a plan's modules unlock", () => {
+    it("an included module unlocks its features; the plan's own setting wins over the module's, also for a paid module", async () => {
+      const fam = `feat${RUN}`;
+      const planId = await plan(ds, { product: SU, family: fam, price: "60.00", name: "Features" });
+      const inc = await extra(ds, { product: SU, code: `inc${RUN}`, kind: "module", price: "0.00" });
+      const paid = await extra(ds, { product: SU, code: `pay${RUN}`, kind: "module", price: "20.00" });
+      await ds.query(`UPDATE extras SET unlocks = $2::jsonb WHERE id = $1`, [inc, JSON.stringify({ reports: true })]);
+      await ds.query(`UPDATE extras SET unlocks = $2::jsonb WHERE id = $1`, [paid, JSON.stringify({ projects: 5 })]);
+      await planExtra(ds, SU, fam, inc, "included");
+      await planExtra(ds, SU, fam, paid, "paid");
+      await ds.query(`UPDATE plan_extras SET features = $2::jsonb WHERE extra_id = $1`, [paid, JSON.stringify({ projects: 10 })]);
+      const without = await k.catalogue.resolveLine(ds, line(planId));
+      assert.equal(without.includedFeatures.reports, true);
+      assert.equal(without.includedFeatures.projects, undefined);
+      const withPaid = await k.catalogue.resolveLine(ds, line(planId, { modules: [paid] }));
+      assert.deepEqual([withPaid.includedFeatures.reports, withPaid.includedFeatures.projects], [true, 10]);
+    });
+  });
+
   describe("quote: Core calculates every amount (worked example, brief section 4)", () => {
     it("no code: subtotal 1,721.00, VAT 86.05, total 1,807.05, wallet 200 -> due 1,607.05", async () => {
       const { u, org } = await ctx(); await addWallet(ds, org, "200.00");
