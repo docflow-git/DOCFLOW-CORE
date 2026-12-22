@@ -8,8 +8,8 @@ import { cn } from "@docflow/ui";
 import { getProforma, normaliseAmount, RECEIPT_MAX_BYTES, RECEIPT_TYPES, uploadReceipt, validateReceipt, type Proforma } from "@/lib/billing-api";
 import { aed, dateLabel, dateTimeLabel } from "@/lib/format";
 import { quoteErrorMessage } from "@/lib/use-quote";
-import { DocFlowLogo } from "../docflow-logo";
-import { ErrorBlock, LoadingBlock, MY_PRODUCTS, Row } from "./checkout-parts";
+import { ProformaDocument } from "./proforma-document";
+import { ErrorBlock, LoadingBlock, MY_PRODUCTS } from "./checkout-parts";
 import { btnOutline, btnPrimary, inputClass, InfoStrip, Panel, Pill, PurchaseFrame, Split, type PillTone } from "./ui";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -217,48 +217,7 @@ function ProformaInner() {
     <PurchaseFrame crumbs={crumbs} title={`Proforma invoice ${p.number}`} subtitle="Issued by DocFlow for your order." aside={<Pill tone={s.tone}>{s.label}</Pill>}>
       <Split
         main={
-          <article className="rounded-2xl border border-border bg-white p-6 shadow-card sm:p-10">
-            <h2 className="m-0 text-center text-2xl font-medium">Proforma Invoice</h2>
-            <div className="mt-6 flex flex-wrap justify-between gap-6">
-              <div className="text-xs"><DocFlowLogo /></div>
-              <div className="text-right text-xs text-muted-foreground">
-                <p className="m-0 text-lg font-medium text-foreground">{p.number}</p>
-                <p className="m-0">Payment reference: {p.reference}</p>
-                <p className="m-0">Valid until: {dateLabel(p.validUntil)}</p>
-              </div>
-            </div>
-            <div className="mt-6 overflow-x-auto">
-              <table className="w-full min-w-[480px] border-collapse text-xs">
-                <thead>
-                  <tr className="bg-muted text-muted-foreground">
-                    {["Description", "Net", "VAT", "Total"].map((h, i) => <th key={h} className={cn("px-2 py-2 font-medium", i === 0 ? "text-left" : "text-right")}>{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.lines.map((l, i) => (
-                    <tr key={i} className="border-b border-border">
-                      <td className="px-2 py-3">{l.description}</td>
-                      <td className="px-2 py-3 text-right">{aed(l.net, true)}</td>
-                      <td className="px-2 py-3 text-right">{aed(l.vat, true)}</td>
-                      <td className="px-2 py-3 text-right">{aed(l.total, true)}</td>
-                    </tr>
-                  ))}
-                  {p.lines.length === 0 && <tr><td colSpan={4} className="px-2 py-4 text-center text-muted-foreground">No lines.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-6 space-y-2">
-              <Row label="Net value" value={aed(p.net, true)} />
-              <Row label="Total VAT" value={aed(p.vat, true)} />
-              <div className="flex justify-between border-t border-border pt-3 text-base font-medium"><span>Total amount</span><span>{aed(p.amountDue, true)}</span></div>
-            </div>
-            <section className="mt-8 border-t border-border pt-6" aria-label="Bank account">
-              <p className="m-0 text-sm font-medium">Bank account</p>
-              <p className="m-0 mt-1 text-xs text-muted-foreground">Transfer the total amount to this account and write the payment reference on the transfer.</p>
-              <div className="mt-3"><BankDetails details={p.bankDetails} reference={p.reference} /></div>
-            </section>
-            <p className="m-0 mt-8 text-center text-[11px] text-muted-foreground">This is a computer-generated proforma invoice; no signature is required.</p>
-          </article>
+          <ProformaDocument p={p} />
         }
         aside={
           <Panel title="Pay by bank transfer" subtitle={p.number}>
