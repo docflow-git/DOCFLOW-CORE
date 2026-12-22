@@ -1,134 +1,120 @@
 import { useMemo, useState } from 'react';
-import { BadgePercent, CheckCircle2, Plus, TicketPercent, Wallet } from 'lucide-react';
+import { Archive, BadgePercent, Megaphone, Pencil, Plus, Send, TicketPercent, Copy } from 'lucide-react';
 import { useCan } from '@/app/AdminMe';
 import { useList } from '@/app/useList';
 import { loadProducts } from '@/features/products/slice';
-import { Button, ConfirmDialog, EmptyState, PageHeader, Panel, SearchInput, Select, StatCard } from '@/shared/ui';
+import { ActionDialog, AsyncBoundary, Badge, Button, Notice, PageHeader, Panel, ReadOnlyNote, SearchInput, Select, StatCard, Table, TBody, Td, Th, THead, Tabs, Tr } from '@/shared/ui';
+import { dateText } from '@/shared/lib/money';
+import { useAsync } from '@/shared/lib/useAsync';
+import { archiveCoupon, listCampaigns, listCoupons, publishCoupon, type Coupon, type CouponState } from '../api';
+import { CampaignsPanel } from '../components/CampaignsPanel';
+import { CouponDetail } from '../components/CouponDetail';
 import { CouponDialog, type CouponDialogMode } from '../components/CouponDialog';
-import { CouponsTable, type CouponAction } from '../components/CouponsTable';
-import { aed, couponStatus, sampleCoupons, statusLabel, type Coupon, type CouponInput, type CouponStatus } from '../data';
+import { discountText } from '../form';
 
-const today = () => new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 10); // Dubai date
+const variant = { draft: 'warning', active: 'success', archived: 'neutral' } as const;
+const label: Record<CouponState, string> = { draft: 'Draft', active: 'Published', archived: 'Archived' };
 
 /**
- * Discount codes customers enter at checkout in the store.
- * UI only for now: coupons are sample data kept in page state until the coupon API exists.
+ * Discount codes and campaigns. Core owns the rules (Stripe cannot enforce them all). Staff can create, edit, publish and archive.
+ * There is no delete: the API has no such route and a coupon that may have been used must stay in the history.
  */
 export function CouponsPage() {
   const { manage } = useCan();
   const products = useList('products', loadProducts);
-  const [rows, setRows] = useState<Coupon[]>(sampleCoupons);
+  const coupons = useAsync(listCoupons, []);
+  const campaigns = useAsync(listCampaigns, []);
+  const [tab, setTab] = useState<'coupons' | 'campaigns'>('coupons');
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<CouponStatus | ''>('');
+  const [status, setStatus] = useState<CouponState | ''>('');
   const [dialog, setDialog] = useState<CouponDialogMode | null>(null);
-  const [confirm, setConfirm] = useState<{ coupon: Coupon; action: 'end' | 'delete' } | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ coupon: Coupon; action: 'publish' | 'archive' } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const rows = coupons.data ?? [];
   const productList = products.items.map((p) => ({ code: p.code, name: p.name }));
-  const productName = (code: string) => products.items.find((p) => p.code === code)?.name ?? code.toUpperCase();
-
-  const active = rows.filter((c) => couponStatus(c) === 'active').length;
-  const usedThisMonth = rows.reduce((s, c) => s + c.usedThisMonth, 0);
-  const discountThisMonth = rows.reduce((s, c) => s + c.discountThisMonth, 0);
-
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return rows.filter((c) => (!status || couponStatus(c) === status) && (!needle || c.code.toLowerCase().includes(needle) || c.name.toLowerCase().includes(needle)));
+    return rows.filter((c) => (!status || c.status === status) && (!needle || (c.code ?? '').toLowerCase().includes(needle) || c.name.toLowerCase().includes(needle)));
   }, [rows, q, status]);
-
-  const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(null), 4000); };
-  const patch = (id: string, p: Partial<Coupon>) => setRows((rs) => rs.map((c) => (c.id === id ? { ...c, ...p } : c)));
-
-  const save = (input: CouponInput, publish: boolean) => {
-    if (dialog?.kind === 'edit') {
-      const live = dialog.coupon.state !== 'draft';
-      patch(dialog.coupon.id, { ...input, state: live ? dialog.coupon.state : publish ? 'live' : 'draft' });
-      flash(publish ? `${input.code} published.` : `${input.code} saved.`);
-    } else {
-      setRows((rs) => [{ ...input, id: crypto.randomUUID(), used: 0, usedThisMonth: 0, discountThisMonth: 0, state: publish ? 'live' : 'draft' }, ...rs]);
-      flash(publish ? `${input.code} is live. Customers can use it at checkout.` : `${input.code} saved as a draft.`);
-    }
-    setDialog(null);
-  };
-
-  const onAction = (c: Coupon, a: CouponAction) => {
-    switch (a) {
-      case 'edit': return setDialog({ kind: 'edit', coupon: c });
-      case 'duplicate': return setDialog({ kind: 'duplicate', coupon: c });
-      case 'publish': patch(c.id, { state: 'live' }); return flash(`${c.code} published.`);
-      case 'pause': patch(c.id, { state: 'paused' }); return flash(`${c.code} paused. Customers can't use it until you resume it.`);
-      case 'resume': patch(c.id, { state: 'live' }); return flash(`${c.code} resumed.`);
-      case 'end':
-      case 'delete': return setConfirm({ coupon: c, action: a });
-    }
-  };
-
-  const runConfirm = () => {
-    if (!confirm) return;
-    const { coupon: c, action } = confirm;
-    if (action === 'delete') { setRows((rs) => rs.filter((x) => x.id !== c.id)); flash(`Draft ${c.code} deleted.`); }
-    else {
-      patch(c.id, { state: 'ended', endsAt: today() });
-      flash(`${c.code} ended. Subscriptions that already have it keep their discount.`);
-    }
-  };
+  const active = rows.filter((c) => c.status === 'active').length;
+  const redeemed = rows.reduce((s, c) => s + (c.redeemed ?? 0), 0);
+  const flash = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(null), 5000); };
+  const reloadAll = () => { coupons.reload(); campaigns.reload(); };
+  const opened = rows.find((c) => c.id === detail) ?? null;
 
   return (
     <>
-      <PageHeader
-        title="Coupons"
-        subtitle="Discount codes customers enter at checkout in the store."
-        action={manage && <Button onClick={() => setDialog({ kind: 'create' })}><Plus className="h-4 w-4" /> Create coupon</Button>}
-      />
-
+      <PageHeader title="Coupons" subtitle="Discount codes and campaigns. Core checks every rule at checkout." action={manage && tab === 'coupons' && <Button onClick={() => setDialog({ kind: 'create' })}><Plus className="h-4 w-4" /> Create coupon</Button>} />
+      {!manage && <ReadOnlyNote />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Active coupons" value={active} hint={`${rows.length} in total`} icon={TicketPercent} />
-        <StatCard label="Used this month" value={usedThisMonth} hint="checkouts with a coupon" icon={BadgePercent} />
-        <StatCard label="Discount given this month" value={aed(discountThisMonth)} hint="before VAT" icon={Wallet} />
+        <StatCard label="Published coupons" value={active} hint={`${rows.length} in total`} icon={TicketPercent} />
+        <StatCard label="Redemptions" value={redeemed} hint="paid orders with a coupon" icon={BadgePercent} />
+        <StatCard label="Campaigns" value={campaigns.data?.filter((c) => c.status === 'active').length ?? 0} hint="active" icon={Megaphone} />
       </div>
+      {notice && <Notice kind="ok">{notice}</Notice>}
 
-      {notice && (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800 dark:border-green-400/30 dark:bg-green-400/15 dark:text-green-200">
-          <CheckCircle2 className="h-4 w-4" aria-hidden /> {notice}
-        </p>
-      )}
-
-      <Panel
-        title={`All coupons (${rows.length})`}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Search code or name…" />
-            <div className="w-36"><Select value={status} onChange={(e) => setStatus(e.target.value as CouponStatus | '')} aria-label="Filter by status">
-              <option value="">All statuses</option>
-              {Object.entries(statusLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </Select></div>
-          </div>
-        }
-      >
-        {visible.length
-          ? <CouponsTable rows={visible} productName={productName} canManage={manage} onAction={onAction} />
-          : <EmptyState icon={TicketPercent} text={q || status ? 'No coupons match your filters.' : 'No coupons yet.'}
-              action={manage && !q && !status && <Button size="sm" onClick={() => setDialog({ kind: 'create' })}><Plus className="h-4 w-4" /> Create coupon</Button>} />}
+      <Panel title="Offers">
+        <Tabs label="Coupons or campaigns" value={tab} onChange={setTab} tabs={[{ key: 'coupons', label: 'Coupons', count: rows.length }, { key: 'campaigns', label: 'Campaigns', count: campaigns.data?.length }]} />
+        {tab === 'campaigns' ? (
+          <CampaignsPanel state={campaigns} canManage={manage} onChanged={(m) => { campaigns.reload(); flash(m); }} />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b px-6 py-3">
+              <SearchInput value={q} onChange={setQ} placeholder="Search code or name…" />
+              <div className="w-40"><Select value={status} onChange={(e) => setStatus(e.target.value as CouponState | '')} aria-label="Filter by status">
+                <option value="">All statuses</option>{(Object.keys(label) as CouponState[]).map((k) => <option key={k} value={k}>{label[k]}</option>)}
+              </Select></div>
+            </div>
+            <AsyncBoundary status={coupons.status} error={coupons.error} onRetry={coupons.reload} isEmpty={!visible.length} emptyIcon={TicketPercent}
+              emptyText={q || status ? 'No coupons match your filters.' : 'No coupons yet.'}
+              emptyAction={manage && !q && !status && <Button size="sm" onClick={() => setDialog({ kind: 'create' })}><Plus className="h-4 w-4" /> Create coupon</Button>}>
+              <Table>
+                <THead><Tr className="hover:bg-transparent"><Th className="pl-6">Coupon</Th><Th>Discount</Th><Th>Status</Th><Th>Uses</Th><Th>Valid</Th><Th className="pr-6 text-right">Actions</Th></Tr></THead>
+                <TBody>
+                  {visible.map((c) => (
+                    <Tr key={c.id}>
+                      <Td className="pl-6"><button className="text-left" onClick={() => setDetail(c.id)}>
+                        <p className="font-mono font-medium">{c.code ?? <span className="font-sans text-muted-foreground">Generated codes ({c.generated_codes ?? 0})</span>}</p>
+                        <p className="text-xs text-muted-foreground">{c.name}{c.campaign_name ? ` · ${c.campaign_name}` : ''}</p></button></Td>
+                      <Td>{discountText(c)}</Td>
+                      <Td><Badge variant={variant[c.status]}>{label[c.status]}</Badge></Td>
+                      <Td>{c.redeemed ?? 0}{c.max_redemptions ? ` / ${c.max_redemptions}` : ''}{c.reserved ? <span className="text-xs text-muted-foreground"> (+{c.reserved} held)</span> : null}</Td>
+                      <Td className="whitespace-nowrap text-muted-foreground">{c.starts_at || c.ends_at ? `${dateText(c.starts_at)} → ${dateText(c.ends_at)}` : 'Always'}</Td>
+                      <Td className="pr-6">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => setDetail(c.id)}>Details</Button>
+                          {manage && c.status !== 'archived' && <Button variant="ghost" size="icon" aria-label={`Edit ${c.name}`} onClick={() => setDialog({ kind: 'edit', coupon: c })}><Pencil className="h-4 w-4" /></Button>}
+                          {manage && <Button variant="ghost" size="icon" aria-label={`Duplicate ${c.name}`} onClick={() => setDialog({ kind: 'duplicate', coupon: c })}><Copy className="h-4 w-4" /></Button>}
+                          {manage && c.status === 'draft' && <Button variant="ghost" size="icon" aria-label={`Publish ${c.name}`} onClick={() => setConfirm({ coupon: c, action: 'publish' })}><Send className="h-4 w-4" /></Button>}
+                          {manage && c.status !== 'archived' && <Button variant="ghost" size="icon" aria-label={`Archive ${c.name}`} onClick={() => setConfirm({ coupon: c, action: 'archive' })}><Archive className="h-4 w-4" /></Button>}
+                        </div>
+                      </Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
+            </AsyncBoundary>
+          </>
+        )}
       </Panel>
 
-      <CouponDialog
-        mode={dialog}
-        products={productList}
-        takenCodes={rows.map((c) => c.code)}
-        productName={productName}
-        onClose={() => setDialog(null)}
-        onSave={save}
-      />
-
-      <ConfirmDialog
-        open={!!confirm}
-        onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm?.action === 'delete' ? `Delete ${confirm.coupon.code}?` : `End ${confirm?.coupon.code ?? ''} now?`}
-        description={confirm?.action === 'delete'
-          ? 'The draft is removed. Nobody has used it.'
-          : 'Customers can no longer use the code. Subscriptions that already have the discount keep it. This cannot be undone: create a new coupon to offer it again.'}
-        confirmLabel={confirm?.action === 'delete' ? 'Delete draft' : 'End coupon'}
-        onConfirm={runConfirm}
+      <CouponDialog mode={dialog} products={productList} campaigns={campaigns.data ?? []} onClose={() => setDialog(null)} onSaved={(m) => { setDialog(null); reloadAll(); flash(m); }} />
+      <CouponDetail coupon={opened} canManage={manage} onClose={() => setDetail(null)} onChanged={coupons.reload} />
+      <ActionDialog
+        open={!!confirm} onClose={() => setConfirm(null)}
+        title={confirm?.action === 'archive' ? `Archive ${confirm.coupon.code ?? confirm.coupon.name}?` : `Publish ${confirm?.coupon.code ?? confirm?.coupon.name ?? ''}?`}
+        description={confirm?.action === 'archive'
+          ? 'Customers can no longer use it and unused generated codes are voided. Past redemptions stay in the history. An archived coupon cannot be changed or published again.'
+          : 'Customers can use it at checkout straight away. After publishing only the end date and total uses can change.'}
+        confirmLabel={confirm?.action === 'archive' ? 'Archive coupon' : 'Publish coupon'} destructive={confirm?.action === 'archive'}
+        onConfirm={async () => {
+          if (!confirm) return;
+          const { coupon: c, action } = confirm;
+          await (action === 'archive' ? archiveCoupon(c.id) : publishCoupon(c.id));
+          reloadAll(); flash(`${c.code ?? c.name} ${action === 'archive' ? 'archived' : 'published'}.`);
+        }}
       />
     </>
   );

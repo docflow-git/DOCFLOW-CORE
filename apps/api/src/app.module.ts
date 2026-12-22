@@ -27,6 +27,8 @@ import { UsersModule } from './modules/users/users.module';
 import { OrganisationsModule } from './modules/organisations/organisations.module';
 import { EmailOutboxModule } from './modules/email-outbox/email-outbox.module';
 import { MembersModule } from './modules/members/members.module';
+import { BillingModule } from './modules/billing/billing.module';
+import { BillingSubscriptionsModule } from './modules/billing/subscriptions/billing-subscriptions.module';
 
 @Module({
   imports: [
@@ -41,6 +43,8 @@ import { MembersModule } from './modules/members/members.module';
     UsersModule,
     OrganisationsModule,
     MembersModule,
+    BillingModule,
+    BillingSubscriptionsModule,
     AuthModule,
     StorageModule,
     StaffModule,

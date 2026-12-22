@@ -6,6 +6,7 @@ import { ConfigModule } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { DataSource } from "typeorm";
 import stripeConfig from "../../config/stripe.config";
+import { StorageService } from "../storage/storage.service";
 import { StripeQueueService } from "./stripe-queue.service";
 import { StripeReceiptService } from "./stripe-receipt.service";
 import { StripeWebhookService } from "./stripe-webhook.service";
@@ -19,6 +20,10 @@ const fakeDataSource = { entityMetadatas: [], options: { type: "postgres" }, get
 @Global()
 @Module({ providers: [{ provide: DataSource, useValue: fakeDataSource }], exports: [DataSource] })
 class FakeDatabaseModule {}
+/** StorageModule is global in the app; bank-transfer receipts need it. */
+@Global()
+@Module({ providers: [{ provide: StorageService, useValue: {} }], exports: [StorageService] })
+class FakeStorageModule {}
 
 describe("StripeModule wiring", () => {
   it("resolves every provider (a missing provider would stop the API at boot)", async () => {
@@ -27,7 +32,7 @@ describe("StripeModule wiring", () => {
     process.env.AZURE_EMAIL_CONNECTION_STRING = "endpoint=https://test.communication.azure.com/;accesskey=dummy";
     process.env.AZURE_EMAIL_SENDER_ADDRESS = "test@example.com";
     const mod = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [stripeConfig] }), FakeDatabaseModule, StripeModule],
+      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [stripeConfig] }), FakeDatabaseModule, FakeStorageModule, StripeModule],
     }).compile();
     try {
       for (const token of [StripeWebhookService, StripeReceiptService, SubscriptionSyncService, SubscriptionReconcilerService, StripeQueueService, StripeWorker]) {

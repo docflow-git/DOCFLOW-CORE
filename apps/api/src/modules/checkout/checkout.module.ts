@@ -12,5 +12,6 @@ import { IdempotencyService } from "./idempotency.service";
   imports: [TypeOrmModule.forFeature([Plan]), StripeModule, UsersModule],
   controllers: [CheckoutController],
   providers: [CheckoutService, IdempotencyService, OwnerGuard],
+  exports: [CheckoutService, IdempotencyService],
 })
 export class CheckoutModule {}

@@ -12,3 +12,14 @@ export async function apiRequest<T>(path: string, init?: RequestInit & { json?: 
   }
   return body.data as T;
 }
+
+/** Authenticated file download (the receipt viewer): the bytes come through the bearer-token fetch, there is no public URL. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; name: string }> {
+  const res = await authFetch(path);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body?.message || `Download failed (${res.status})`);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'receipt';
+  return { blob: await res.blob(), name };
+}

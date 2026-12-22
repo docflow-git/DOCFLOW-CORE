@@ -2,10 +2,11 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from "@nestjs
 import { DataSource } from "typeorm";
 import { MailService, type MailMessage } from "./mail.service";
 import { renderMemberInvitationEmail, type MemberInvitationData } from "./templates/member-invitation";
+import { renderBillingNoticeEmail, type BillingNoticeData } from "./templates/billing-notice";
 import { renderPaymentSuccessEmail, type PaymentSuccessData } from "./templates/payment-success";
 
 interface Due {
-  id: string; kind: string; to_email: string; payload: PaymentSuccessData | MemberInvitationData; attempts: number; max_attempts: number;
+  id: string; kind: string; to_email: string; payload: PaymentSuccessData | MemberInvitationData | BillingNoticeData; attempts: number; max_attempts: number;
 }
 
 /** Payload fields that carry a secret (an invitation token in a link): removed once the email has been sent. */
@@ -102,6 +103,9 @@ export class EmailDispatcher implements OnModuleInit, OnApplicationShutdown {
   private async build(row: Due): Promise<MailMessage> {
     if (row.kind === "member_invitation") {
       return { to: row.to_email, ...renderMemberInvitationEmail(row.payload as MemberInvitationData) };
+    }
+    if (row.kind === "billing_notice") {
+      return { to: row.to_email, ...renderBillingNoticeEmail(row.payload as BillingNoticeData) };
     }
     if (row.kind !== "payment_success") throw new Error(`Unknown email kind ${row.kind}`);
     const payload = row.payload as PaymentSuccessData;

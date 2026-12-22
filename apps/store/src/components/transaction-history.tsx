@@ -4,13 +4,10 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { aed, dateLabel } from "@/lib/format";
+import { invoicePill, safeUrl, useInvoices } from "@/lib/billing-data";
 import { DashboardShell } from "./dashboard-shell";
-
-/* UI only: sample rows until Core has a customer endpoint for transactions. */
-const SAMPLE_TRANSACTIONS = [
-  { id: "2612053807941", type: "Activate", product: "DocFlow Workspace", date: "5 Dec 2026", amount: "AED 150.00" },
-  { id: "2612013807112", type: "Activate", product: "DocFlow KYB", date: "1 Dec 2026", amount: "AED 150.00" },
-];
+import { DataState } from "./data-state";
 
 const th = "px-5 py-3.5 text-left font-semibold";
 const td = "px-5 py-4";
@@ -39,11 +36,14 @@ function FilterSelect({ label, value, options, onChange }: { label: string; valu
 }
 
 export function TransactionHistory() {
+  const state = useInvoices();
   const [type, setType] = useState("All");
   const [q, setQ] = useState("");
-  const types = useMemo(() => ["All", ...new Set(SAMPLE_TRANSACTIONS.map((t) => t.type))], []);
-  const rows = SAMPLE_TRANSACTIONS.filter(
-    (t) => (type === "All" || t.type === type) && `${t.product} ${t.id}`.toLowerCase().includes(q.trim().toLowerCase())
+  const all = state.status === "ready" ? state.data : [];
+  const types = useMemo(() => ["All", ...new Set(all.map((t) => invoicePill(t.status).label))], [all]);
+  const needle = q.trim().toLowerCase();
+  const rows = all.filter(
+    (t) => (type === "All" || invoicePill(t.status).label === type) && `${t.planName ?? ""} ${t.productCode ?? ""} ${t.invoiceNumber ?? ""} ${t.id}`.toLowerCase().includes(needle)
   );
 
   return (
@@ -52,66 +52,74 @@ export function TransactionHistory() {
         <h1 className="border-b border-border px-6 py-5 text-xl font-medium sm:px-8">Transaction History</h1>
 
         <div className="p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <FilterSelect label="Transaction type" value={type} options={types} onChange={setType} />
+          <DataState state={state} label="your transactions" isEmpty={(d) => d.length === 0} empty="No transactions yet. Invoices appear here after your first payment.">
+            {() => (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <FilterSelect label="Status" value={type} options={types} onChange={setType} />
+                  <div className="relative w-full sm:w-72">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <input
+                      type="search"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                      placeholder="Product / Invoice number"
+                      aria-label="Search by product or invoice number"
+                      className="h-11 w-full rounded-xl border border-input bg-white pl-10 pr-3 text-[15px] outline-none placeholder:text-placeholder focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+                </div>
 
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Product / Transaction ID"
-                aria-label="Search by product or transaction ID"
-                className="h-11 w-full rounded-xl border border-input bg-white pl-10 pr-3 text-[15px] outline-none placeholder:text-placeholder focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          </div>
-
-          <div className="mt-5 overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full min-w-[680px] border-collapse text-[15px]">
-              <thead className="bg-muted">
-                <tr>
-                  <th className={th}>Transaction ID</th>
-                  <th className={th}>Type</th>
-                  <th className={th}>Product</th>
-                  <th className={th}>Date</th>
-                  <th className={th}>Amount</th>
-                  <th className={`${th} text-center`}>Invoice</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((t) => (
-                  <tr key={t.id} className="border-t border-border">
-                    <td className={`${td} font-mono text-sm`}>{t.id}</td>
-                    <td className={td}>{t.type}</td>
-                    <td className={td}>{t.product}</td>
-                    <td className={td}>{t.date}</td>
-                    <td className={td}>{t.amount}*</td>
-                    <td className={`${td} text-center`}>
-                      <button
-                        type="button"
-                        aria-label={`Download invoice ${t.id} (PDF)`}
-                        className="rounded bg-destructive px-2 py-0.5 text-[11px] font-bold tracking-wide text-white outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        PDF
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {!rows.length && (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-foreground">
-                      No transactions match.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                <div className="mt-5 overflow-x-auto rounded-2xl border border-border">
+                  <table className="w-full min-w-[680px] border-collapse text-[15px]">
+                    <thead className="bg-muted">
+                      <tr>
+                        <th className={th}>Invoice</th>
+                        <th className={th}>Status</th>
+                        <th className={th}>Product</th>
+                        <th className={th}>Date</th>
+                        <th className={th}>Amount</th>
+                        <th className={`${th} text-center`}>Documents</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((t) => {
+                        const pdf = safeUrl(t.invoicePdfUrl);
+                        const hosted = safeUrl(t.hostedInvoiceUrl);
+                        const receipt = safeUrl(t.receiptUrl);
+                        const link = "text-sm font-medium text-primary hover:underline";
+                        return (
+                          <tr key={t.id} className="border-t border-border">
+                            <td className={`${td} font-mono text-sm`}>{t.invoiceNumber ?? "-"}</td>
+                            <td className={td}>{invoicePill(t.status).label}</td>
+                            <td className={td}>{[t.productCode, t.planName].filter(Boolean).join(" · ") || "-"}</td>
+                            <td className={td}>{dateLabel(t.issuedAt)}</td>
+                            <td className={td}>{aed(t.amountDue, true)}</td>
+                            <td className={`${td} text-center`}>
+                              <span className="inline-flex flex-wrap justify-center gap-3">
+                                {pdf && <a href={pdf} target="_blank" rel="noopener noreferrer" aria-label={`Download invoice ${t.invoiceNumber ?? ""} (PDF)`} className={link}>PDF</a>}
+                                {hosted && <a href={hosted} target="_blank" rel="noopener noreferrer" className={link}>View</a>}
+                                {receipt && <a href={receipt} target="_blank" rel="noopener noreferrer" className={link}>Receipt</a>}
+                                {!pdf && !hosted && !receipt && <span className="text-xs text-muted-foreground">Not available</span>}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {!rows.length && (
+                        <tr>
+                          <td colSpan={6} className="px-5 py-12 text-center text-sm text-muted-foreground">No transactions match.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </DataState>
         </div>
       </section>
-      <p className="mt-3 text-sm text-muted-foreground">* Tax Included</p>
+      <p className="mt-3 text-sm text-muted-foreground">Amounts are in AED, tax included.</p>
     </DashboardShell>
   );
 }

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import redisConfig from "../../config/redis.config";
+import { BillingCoreModule } from "../billing/billing-core.module";
 import { MailModule } from "../mail/mail.module";
 import { TransactionsModule } from "../transactions/transactions.module";
 import { StripeQueueService } from "./stripe-queue.service";
@@ -13,7 +14,7 @@ import { SubscriptionReconcilerService } from "./subscription-reconciler.service
 import { SubscriptionSyncService } from "./subscription-sync.service";
 
 @Module({
-  imports: [ConfigModule.forFeature(redisConfig), MailModule, TransactionsModule],
+  imports: [ConfigModule.forFeature(redisConfig), MailModule, TransactionsModule, BillingCoreModule],
   controllers: [StripeWebhookController],
   providers: [StripeService, StripeWebhookService, StripeReceiptService, SubscriptionSyncService, SubscriptionReconcilerService, StripeQueueService, StripeWorker],
   exports: [StripeService, SubscriptionSyncService],

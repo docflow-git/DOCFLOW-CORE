@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { DataSource, EntityManager } from "typeorm";
 import { firstRow } from "../../common/utils/db";
 import { PaymentEmailService } from "../mail/payment-email.service";
+import { FulfilmentService } from "../billing/orders/fulfilment.service";
 import { isRecordable, TransactionRecorderService } from "../transactions/transaction-recorder.service";
 import { StripeQueueService } from "./stripe-queue.service";
 import { StripeReceiptService } from "./stripe-receipt.service";
@@ -45,6 +46,7 @@ export class StripeWebhookService {
     private readonly paymentEmails: PaymentEmailService,
     private readonly transactions: TransactionRecorderService,
     private readonly receipts: StripeReceiptService,
+    private readonly fulfilment: FulfilmentService,
   ) {
     // Production only takes live events, unless STRIPE_ACCEPT_TEST_EVENTS=true: for testing production with Stripe test
     // keys. Turn it off (and use live keys) before real customers pay.
@@ -159,22 +161,28 @@ export class StripeWebhookService {
         return this.sync.sync(m, event.data.object as Stripe.Subscription, source);
 
       case "invoice.paid":
-      case "invoice.payment_failed": {
+      case "invoice.payment_failed":
+      case "invoice.payment_action_required": {
         if (!subscriptionId) return "ignored";
+        const invoice = event.data.object as Stripe.Invoice;
+        // The first invoice of an order line: Core checks that it is really paid and equals Core's own amount BEFORE the
+        // subscription is synced, so a product never opens on an invoice Core has not verified.
+        const receiptUrl = event.type === "invoice.paid" ? await this.receipts.urlFor(invoice.id) : null;
+        let order: Awaited<ReturnType<FulfilmentService["onCardInvoicePaid"]>> = "not_order";
+        if (event.type === "invoice.paid") order = await this.fulfilment.onCardInvoicePaid(m, invoice, event.created, receiptUrl);
+        else await this.fulfilment.onCardInvoiceFailed(m, invoice, (invoice as unknown as { last_finalization_error?: { message?: string } }).last_finalization_error?.message ?? null, event.type === "invoice.payment_action_required");
+
         // The subscription's own status is the source of truth: read it fresh instead of guessing from the invoice.
         const sub = await this.stripe.client.subscriptions.retrieve(subscriptionId);
         const outcome = await this.sync.sync(m, sub, source);
         if (event.type === "invoice.payment_failed") {
           const row = firstRow<{ id: string; org_id: string }>(await m.query(`SELECT id, org_id FROM subscriptions WHERE stripe_subscription_id=$1`, [subscriptionId]));
-          if (row) await this.sync.audit(m, source, row, "subscription.payment_failed", {}, { invoiceId: (event.data.object as Stripe.Invoice).id });
+          if (row) await this.sync.audit(m, source, row, "subscription.payment_failed", {}, { invoiceId: invoice.id });
         }
-        // A paid invoice: queue the "payment received" email with the invoice, inside this same transaction.
-        if (event.type === "invoice.paid") await this.paymentEmails.queuePaymentSuccess(m, event.data.object as Stripe.Invoice);
+        // A paid renewal / old-style invoice: queue the "payment received" email. An order's first invoice is covered by ONE order confirmation instead.
+        if (event.type === "invoice.paid" && order === "not_order") await this.paymentEmails.queuePaymentSuccess(m, invoice);
         // The invoice's money record (paid / failed), for Admin > Transactions.
-        // A paid one also gets its receipt link (looked up in Stripe; a failed lookup never fails the event).
-        const invoice = event.data.object as Stripe.Invoice;
-        const receiptUrl = event.type === "invoice.paid" ? await this.receipts.urlFor(invoice.id) : null;
-        await this.transactions.record(m, invoice, event.type, event.created, receiptUrl);
+        if (event.type !== "invoice.payment_action_required") await this.transactions.record(m, invoice, event.type as "invoice.paid" | "invoice.payment_failed", event.created, receiptUrl);
         return outcome;
       }
 

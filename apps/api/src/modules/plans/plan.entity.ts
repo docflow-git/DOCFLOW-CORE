@@ -23,6 +23,8 @@ export class Plan {
   @Column({ type: "text", default: "draft" }) status!: PlanStatus;
   @Column({ name: "is_public", type: "boolean", default: true }) isPublic!: boolean;
   @Column({ name: "sort_order", type: "int", default: 100 }) sortOrder!: number;
+  @Column({ name: "plan_family_code", type: "text" }) planFamilyCode!: string;
+  @Column({ name: "is_preorder", type: "boolean", default: false }) isPreorder!: boolean;
   @Column({ name: "replaces_plan_id", type: "uuid", nullable: true }) replacesPlanId!: string | null;
   @Column({ type: "int", default: 1 }) version!: number;
   /** Keycloak sub of the staff member (text, no FK: staff are not in `users`). */

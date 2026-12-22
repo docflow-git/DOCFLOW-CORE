@@ -11,8 +11,9 @@ export const notAnOwner = () =>
 /**
  * My Dashboard is for organisation owners only. Use with @UseGuards(OwnerGuard) after the global JwtAuthGuard.
  *  - the caller must be a customer who owns at least one organisation that is not closed, else 403 NOT_AN_OWNER
- *  - on routes with an `:id` parameter, the caller must also own THAT organisation (organisations.owner_user_id).
+ *  - on routes with an `:id` parameter, that id is an organisation id and the caller must own it (organisations.owner_user_id).
  *    Somebody else's organisation, an unknown id and a malformed id all give the same 403, so ids cannot be probed.
+ *    Do not name a non-organisation id `id` on an OwnerGuard route (a proforma uses `:proformaId`). The service still checks that resource.
  * One query. Members invited inside a product are never owners in Core, so they never pass.
  */
 @Injectable()

@@ -1,7 +1,6 @@
-import { SuiteInventoryPlan } from "@/components/purchase/suite-flow";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Choose an Inventory plan | My DocFlow" };
-
+/** Plans and modules are now chosen on one page, read from the live catalogue. */
 export default function Page() {
-  return <SuiteInventoryPlan />;
+  redirect("/products/suite");
 }

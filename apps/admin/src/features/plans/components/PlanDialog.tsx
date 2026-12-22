@@ -6,6 +6,7 @@ import type { Product } from '@/features/products/api';
 import { createPlan, updatePlan, type BillingInterval, type FeatureValue, type Plan, type PlanInput } from '../api';
 import { addPlan, patchPlans } from '../slice';
 import { featuresToText, parseFeatureText, valueLabel } from '../featureText';
+import { PlanExtrasList } from '@/features/modules';
 
 export type PlanDialogMode = { kind: 'create' } | { kind: 'edit'; plan: Plan } | { kind: 'view'; plan: Plan };
 
@@ -38,6 +39,7 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
   const [sort, setSort] = useState(String(base?.sortOrder ?? 100));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [extrasSaved, setExtrasSaved] = useState<string | null>(null);
 
   const product = products.find((p) => p.code === productCode);
   const parsed = parseFeatureText(featureText);
@@ -79,7 +81,7 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="flex max-h-[92vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className={`flex max-h-[92vh] ${base ? "max-w-5xl" : "max-w-2xl"} flex-col gap-0 overflow-hidden p-0`}>
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader className="shrink-0 border-b px-6 py-5">
             <DialogTitle className="text-lg">{title}</DialogTitle>
@@ -194,6 +196,15 @@ export function PlanDialog({ mode, products, existingCodes, onClose }: { mode: P
                   </ul>
                 </div>
               )}
+            </Section>
+
+            <Section title="Modules and add-ons" description="What each module costs on this plan and what it unlocks here. Each row saves on its own; monthly and yearly versions of this plan share these settings.">
+              {base ? (
+                <>
+                  {extrasSaved && <p role="status" className="text-xs text-green-700 dark:text-green-300">{extrasSaved}</p>}
+                  <div className="-mx-6 overflow-x-auto"><PlanExtrasList productCode={base.productCode} family={base.planFamilyCode} canManage={!readOnly} onSaved={(n) => setExtrasSaved(`${n} updated for this plan.`)} /></div>
+                </>
+              ) : <p className="text-sm text-muted-foreground">Save the plan first, then open it again to choose its modules and their features.</p>}
             </Section>
 
             <Section title="Store" description="How the plan appears to customers.">

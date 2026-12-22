@@ -12,7 +12,7 @@ function service(settings: Record<string, unknown>, livemode: boolean) {
   } as never;
   let n = 0;
   const ds = { query: async () => (n++ === 0 ? [] : [{ status: "processed" }]) } as never; // reported as a duplicate: nothing else runs
-  return new StripeWebhookService(ds, stripe, config, {} as never, {} as never, {} as never, {} as never, {} as never);
+  return new StripeWebhookService(ds, stripe, config, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 }
 
 test("production rejects a test event by default", async () => {

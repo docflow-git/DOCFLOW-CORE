@@ -1,7 +1,7 @@
-import { WorkspacePreorder } from "@/components/purchase/product-flows";
+import { ProductPage } from "@/components/purchase/product-page";
 
 export const metadata = { title: "DocFlow Workspace | My DocFlow" };
 
 export default function Page() {
-  return <WorkspacePreorder />;
+  return <ProductPage code="workspace" fallbackName="DocFlow Workspace" />;
 }

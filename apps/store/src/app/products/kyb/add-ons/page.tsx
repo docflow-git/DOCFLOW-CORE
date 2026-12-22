@@ -1,7 +1,6 @@
-import { KybAddOns } from "@/components/purchase/product-flows";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "KYB add-ons | My DocFlow" };
-
+/** Plans and add-ons are now chosen on one page, read from the live catalogue. */
 export default function Page() {
-  return <KybAddOns />;
+  redirect("/products/kyb");
 }

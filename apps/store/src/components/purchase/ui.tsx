@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@docflow/ui";
-import type { Billing } from "@/lib/cart";
+import type { Interval } from "@/lib/catalogue";
+import { formatDecimal } from "@/lib/format";
 import { DashboardShell } from "../dashboard-shell";
 
 /* Shared building blocks of the My DocFlow purchase flow (design v3). */
@@ -170,9 +171,9 @@ export function ProductMark({ letter, size = "md" }: { letter: string; size?: "s
   );
 }
 
-/** Monthly / Annually segmented control. */
-export function BillingToggle({ value, onChange }: { value: Billing; onChange: (b: Billing) => void }) {
-  const opt = (b: Billing, label: string) => (
+/** Monthly / Annually segmented control. The Annually option is only rendered by callers when a plan has a yearly price. */
+export function BillingToggle({ value, onChange, annualLabel = "Annually" }: { value: Interval; onChange: (b: Interval) => void; annualLabel?: string }) {
+  const opt = (b: Interval, label: string) => (
     <button
       type="button"
       role="radio"
@@ -185,8 +186,8 @@ export function BillingToggle({ value, onChange }: { value: Billing; onChange: (
   );
   return (
     <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-border bg-white p-1">
-      {opt("monthly", "Monthly")}
-      {opt("annually", "Annually, 2 months free")}
+      {opt("month", "Monthly")}
+      {opt("year", annualLabel)}
     </div>
   );
 }
@@ -297,11 +298,11 @@ export function SelectButton({ selected, onClick }: { selected: boolean; onClick
 
 export const notYet = <span className="text-xs text-muted-foreground">Not available yet</span>;
 
-/** "AED 129 / month" with the number large. */
-export function BigPrice({ amount, per, className }: { amount: number; per?: string; className?: string }) {
+/** "AED 129 / month" with the number large. `amount` is Core's decimal string. */
+export function BigPrice({ amount, per, className }: { amount: string; per?: string; className?: string }) {
   return (
     <p className={cn("m-0 text-xs text-muted-foreground", className)}>
-      AED <span className="text-2xl font-medium text-foreground">{amount.toLocaleString("en-US")}</span>
+      AED <span className="text-2xl font-medium text-foreground">{formatDecimal(amount, false)}</span>
       {per && <> / {per}</>}
     </p>
   );

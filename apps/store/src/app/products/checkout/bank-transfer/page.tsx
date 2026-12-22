@@ -1,4 +1,4 @@
-import { BankTransferStatus } from "@/components/purchase/checkout-flow";
+import { BankTransferStatus } from "@/components/purchase/bank-flow";
 
 export const metadata = { title: "Bank transfer | My DocFlow" };
 

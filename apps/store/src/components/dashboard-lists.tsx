@@ -3,36 +3,41 @@
 import { useEffect, useState } from "react";
 import { cn } from "@docflow/ui";
 import { listMyOrganisations, setDefaultOrganisation, type AccessStatus, type MyOrganisation } from "@/lib/account";
+import { aed, dateLabel } from "@/lib/format";
+import { intervalLabel, subscriptionPill, useSubscriptions } from "@/lib/billing-data";
 import { DashboardPage } from "./dashboard-page";
-
-/* Subscriptions and products: UI only, sample data until they use GET /v1/organisations/:id/subscriptions. My Organizations is real. */
-const SUBSCRIPTIONS = [
-  { name: "Workspace", plan: "Standard, monthly", org: "Sample Trading L.L.C", price: "AED 150", renews: "13 Jan 2027", status: "Active", ok: true },
-  { name: "KYB", plan: "Starter, monthly", org: "Sample Trading L.L.C", price: "AED 99", renews: "02 Jan 2027", status: "Trial ends in 5 days", ok: false },
-];
+import { DataState } from "./data-state";
 
 const badge = (ok: boolean) => cn("rounded-full px-3 py-1 text-xs font-medium", ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700");
 const outlineBtn = "inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-accent";
 
+/** The selected organisation's subscriptions, live from Core. */
 export function SubscriptionsList() {
+  const state = useSubscriptions();
   return (
-    <ul className="m-0 list-none divide-y divide-border p-0">
-      {SUBSCRIPTIONS.map((s) => (
-        <li key={s.name} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
-          <span className="grid size-11 place-items-center rounded-xl bg-brand-gradient text-base font-semibold text-white">{s.name[0]}</span>
-          <div className="min-w-0 flex-1">
-            <p className="m-0 font-semibold">{s.name}</p>
-            <p className="m-0 text-sm text-muted-foreground">{s.plan} · {s.org}</p>
-          </div>
-          <div className="text-right">
-            <p className="m-0 font-semibold">{s.price}<span className="text-xs font-normal text-muted-foreground"> / month</span></p>
-            <p className="m-0 text-xs text-muted-foreground">Renews {s.renews}</p>
-          </div>
-          <span className={badge(s.ok)}>{s.status}</span>
-          <button type="button" className={outlineBtn}>Change plan</button>
-        </li>
-      ))}
-    </ul>
+    <DataState state={state} label="your subscriptions" isEmpty={(d) => d.length === 0} empty={<>No subscriptions yet. <a href="/products" className="font-medium text-primary underline">Browse products</a></>}>
+      {(rows) => (
+        <ul className="m-0 list-none divide-y divide-border p-0">
+          {rows.map((s) => {
+            const pill = subscriptionPill(s);
+            return (
+              <li key={s.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
+                <span className="grid size-11 place-items-center rounded-xl bg-brand-gradient text-base font-semibold text-white">{s.productName[0]}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 font-semibold">{s.productName}</p>
+                  <p className="m-0 text-sm text-muted-foreground">{s.planName} · {intervalLabel(s.billingInterval)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="m-0 font-semibold">{aed(s.priceAmount, true)}<span className="text-xs font-normal text-muted-foreground"> / {s.billingInterval}</span></p>
+                  <p className="m-0 text-xs text-muted-foreground">{s.currentPeriodEnd ? `${s.cancelAtPeriodEnd ? "Ends" : "Renews"} ${dateLabel(s.currentPeriodEnd)}` : "No renewal date"}</p>
+                </div>
+                <span className={badge(pill.tone === "success" || pill.tone === "info")}>{pill.label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </DataState>
   );
 }
 

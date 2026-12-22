@@ -27,7 +27,7 @@ const holdsLiveSlot = (s: string) => ["trialing", "active", "past_due", "unpaid"
 
 type SubRow = {
   id: string; org_id: string; product_code: string; plan_id: string; status: string;
-  features: Record<string, unknown>; quantity: number; last_stripe_event_at: Date | null;
+  features: Record<string, unknown>; quantity: number; last_stripe_event_at: Date | null; order_item_id: string | null;
 };
 
 /**
@@ -38,16 +38,32 @@ type SubRow = {
 @Injectable()
 export class SubscriptionSyncService {
   async sync(m: EntityManager, sub: Stripe.Subscription, source: SyncSource): Promise<SyncOutcome> {
-    const row = firstRow<SubRow>(
+    let row = firstRow<SubRow>(
       await m.query(
-        `SELECT id, org_id, product_code, plan_id, status, features, quantity, last_stripe_event_at
+        `SELECT id, org_id, product_code, plan_id, status, features, quantity, last_stripe_event_at, order_item_id
            FROM subscriptions WHERE stripe_subscription_id = $1 FOR UPDATE`,
         [sub.id],
       ),
     );
+    // Our own row may not carry the Stripe id yet (Core saves it right after Stripe answers): find it by the id we put in the metadata.
+    const coreId = sub.metadata?.subscriptionId;
+    if (!row && coreId && /^[0-9a-f-]{36}$/i.test(coreId)) {
+      row = firstRow<SubRow>(await m.query(
+        `UPDATE subscriptions SET stripe_subscription_id = $2 WHERE id = $1 AND stripe_subscription_id IS NULL AND payment_method = 'card'
+            AND org_id IN (SELECT id FROM organisations WHERE stripe_customer_id = $3)
+          RETURNING id, org_id, product_code, plan_id, status, features, quantity, last_stripe_event_at, order_item_id`,
+        [coreId, sub.id, typeof sub.customer === "string" ? sub.customer : sub.customer?.id]));
+    }
     // Stripe can be faster than our own insert at checkout. Throwing fails the event, and the retry queue tries it again.
     if (!row) throw new Error(`Subscription ${sub.id} is not in the database yet`);
     if (row.last_stripe_event_at && new Date(row.last_stripe_event_at).getTime() / 1000 > source.created) return "ignored"; // older than what we hold
+
+    // An order line opens its product only after Core has verified the payment (FulfilmentService). Until then a live Stripe
+    // status changes nothing here; the verified invoice triggers the sync again.
+    if (row.order_item_id && holdsLiveSlot(sub.status)) {
+      const [oi] = await m.query(`SELECT payment_status FROM order_items WHERE id = $1`, [row.order_item_id]);
+      if (oi?.payment_status !== "paid") return "ignored";
+    }
 
     const item = sub.items.data[0];
     const start = item?.current_period_start ?? null;

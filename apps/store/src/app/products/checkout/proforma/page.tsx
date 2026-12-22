@@ -1,4 +1,4 @@
-import { ProformaInvoice } from "@/components/purchase/checkout-flow";
+import { ProformaInvoice } from "@/components/purchase/bank-flow";
 
 export const metadata = { title: "Proforma invoice | My DocFlow" };
 

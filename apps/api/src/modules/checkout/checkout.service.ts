@@ -89,6 +89,11 @@ export class CheckoutService {
 
     const plan = await this.plans.findOne({ where: { id: dto.planId } });
     if (!plan || plan.status !== "active" || !plan.isPublic) throw new NotFoundException("Plan not found");
+    const [settings] = await this.ds.query(`SELECT workspace_charging_enabled FROM billing_settings WHERE id`);
+    const [planFlags] = await this.ds.query(`SELECT is_preorder FROM plans WHERE id = $1`, [plan.id]);
+    if (planFlags?.is_preorder || (plan.productCode === "workspace" && !settings?.workspace_charging_enabled)) {
+      throw new UnprocessableEntityException({ message: "This product is a pre-order and cannot be paid for yet", code: "PREORDER_NOT_CHARGEABLE" });
+    }
     const unitAmount = toMinorUnits(plan.priceAmount);
     if (unitAmount === 0) throw new UnprocessableEntityException("This plan is free: no payment is needed");
 
@@ -218,7 +223,7 @@ export class CheckoutService {
   }
 
   /** One Stripe customer per organisation, created on first use and remembered in the database. */
-  private async stripeCustomer(org: OrgRow, idemKey: string): Promise<string> {
+  async stripeCustomer(org: Pick<OrgRow, "id" | "name" | "billing_email" | "stripe_customer_id">, idemKey: string): Promise<string> {
     if (org.stripe_customer_id) return org.stripe_customer_id;
     const customer = await this.stripe.client.customers.create(
       { name: org.name, email: org.billing_email, metadata: { orgId: org.id } },
