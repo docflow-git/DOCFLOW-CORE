@@ -24,5 +24,5 @@ export const restoreExtra = (id: string) => apiRequest<Extra>(`${B}/extras/${id}
 export const archiveExtra = (id: string) => apiRequest<Extra>(`${B}/extras/${id}/archive`, { method: 'POST' });
 export const listFamilies = (productCode: string) => apiRequest<Family[]>(`${B}/plan-families?productCode=${encodeURIComponent(productCode)}`);
 export const listPlanExtras = (productCode: string, family: string) => apiRequest<PlanExtra[]>(`${B}/plan-extras?productCode=${encodeURIComponent(productCode)}&family=${encodeURIComponent(family)}`);
-export const setPlanExtra = (b: { productCode: string; planFamilyCode: string; extraId: string; availability: Availability; priceMonthly?: string | null; priceYearly?: string | null }) =>
+export const setPlanExtra = (b: { productCode: string; planFamilyCode: string; extraId: string; availability: Availability; priceMonthly?: string | null; priceYearly?: string | null; features?: Record<string, Unlock> | null }) =>
   apiRequest<{ ok: true }>(`${B}/plan-extras`, { method: 'POST', json: b });
