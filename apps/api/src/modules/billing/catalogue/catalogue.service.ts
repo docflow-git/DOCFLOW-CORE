@@ -151,6 +151,12 @@ export class CatalogueService {
 
     const extrasOut: ResolvedItem["extras"] = [];
     const includedFeatures: Record<string, unknown> = { ...plan.features };
+    // Modules the plan includes for free unlock their features too (the plan's own setting for them, else the module's).
+    const included = (await m.query(
+      `SELECT pe.features, e.unlocks FROM plan_extras pe JOIN extras e ON e.id = pe.extra_id
+        WHERE pe.product_code = $1 AND pe.plan_family_code = $2 AND pe.availability = 'included' AND e.status = 'active' AND e.kind = 'module'
+        ORDER BY e.sort_order, e.created_at`, [plan.product_code, plan.plan_family_code])) as { features: Record<string, unknown> | null; unlocks: Record<string, unknown> }[];
+    for (const r of included) Object.assign(includedFeatures, r.features ?? r.unlocks);
     for (const id of input.modules) {
       const e = get(id, "module");
       const pe = pes.find((x) => x.extra_id === id);
