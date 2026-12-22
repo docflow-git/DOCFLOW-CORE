@@ -46,3 +46,15 @@ export const dateTimeLabel = (d: Date | string | null | undefined) => {
   const date = typeof d === "string" ? new Date(d) : d;
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
+
+/**
+ * What a module or add-on unlocks, as lines a customer can read: { tasks: true, max_projects: 10 } -> ["Tasks", "Max projects: 10"].
+ * A false or empty value unlocks nothing and is left out.
+ */
+export const unlockLabels = (unlocks: Record<string, unknown> | null | undefined): string[] =>
+  Object.entries(unlocks ?? {}).flatMap(([k, v]) => {
+    const s = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+    const name = s.charAt(0).toUpperCase() + s.slice(1);
+    if (!name || v === false || v === null || v === undefined || v === "") return [];
+    return v === true ? [name] : [`${name}: ${String(v)}`];
+  });
