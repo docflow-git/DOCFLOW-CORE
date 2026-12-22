@@ -8,6 +8,8 @@ export interface Plan {
   id: string;
   productCode: string;
   code: string;
+  /** The monthly and yearly plans of one package share this code; modules are set per family. */
+  planFamilyCode: string;
   name: string;
   description: string | null;
   /** Decimal string from the API ("200.00"). Money is never handled as a JS number. */
