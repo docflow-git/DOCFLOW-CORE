@@ -14,6 +14,9 @@ import { fromFils, mulDiv, toFils } from "../pricing/money";
 import { FulfilmentService, type ItemRow } from "../orders/fulfilment.service";
 import { WalletService } from "../wallet/wallet.service";
 import { RECEIPT_TYPES, scanReceipt, sniffType } from "./receipt-scanner";
+import { itemRows, type ProformaRowOut, type StoredLine } from "./proforma-rows";
+import { toRule, type CouponRow } from "../coupons/coupons.service";
+import { inScope, itemMatches } from "../pricing/pricing";
 
 const REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 /** Unique, non-sequential payment reference the customer writes on the transfer. */
@@ -96,11 +99,57 @@ export class BankTransferService {
     const [receipt] = await this.ds.query(`SELECT id, original_name AS "originalName", claimed_amount AS "claimedAmount", scan_status AS "scanStatus", uploaded_at AS "uploadedAt" FROM bank_receipts WHERE proforma_id = $1 ORDER BY uploaded_at DESC LIMIT 1`, [p.id]);
     const [rej] = await this.ds.query(`SELECT comment, created_at AS "at" FROM finance_decisions WHERE proforma_id = $1 AND decision = 'reject' ORDER BY created_at DESC LIMIT 1`, [p.id]);
     const lines = await this.ds.query(`SELECT product_code AS "productCode", description, net, vat, total FROM proforma_lines WHERE proforma_id = $1`, [p.id]);
+    const [org] = await this.ds.query(`SELECT name, legal_name, address_line1, address_line2, city, emirate, po_box, country, trn FROM organisations WHERE id = $1`, [p.org_id]);
+    const invoice = await this.invoiceRows(p, lines);
     return {
       id: p.id, number: p.number, reference: p.public_ref, kind: p.kind, status: p.status, currency: "AED", amountDue: p.amount_due, vat: p.vat_amount, net: p.net_amount,
-      validUntil: p.valid_until, bankDetails: p.bank_details, orderId: p.order_id, lines, receipt: receipt ?? null,
+      validUntil: p.valid_until, issuedAt: p.created_at, bankDetails: p.bank_details, orderId: p.order_id, lines, receipt: receipt ?? null,
+      billTo: org ? {
+        name: org.legal_name || org.name,
+        addressLines: [org.address_line1, org.address_line2, [org.po_box ? `PO Box ${org.po_box}` : null, org.city, org.emirate].filter(Boolean).join(", ")].filter((x: string | null) => x && x.trim()),
+        trn: org.trn,
+      } : null,
+      rows: invoice.rows, totals: invoice.totals,
       rejection: p.status === "rejected" && rej ? { comment: rej.comment, at: rej.at } : null,
     };
+  }
+
+  /**
+   * The detailed table of a proforma: quantity, unit price, discount and VAT per line, like a tax invoice.
+   * Order proformas are rebuilt from the order's stored lines (amounts before any wallet credit, which is shown as its own
+   * line); renewal proformas have one row per renewed subscription.
+   */
+  private async invoiceRows(p: ProformaRow, lines: { description: string; net: string; vat: string; total: string }[]) {
+    const rows: ProformaRowOut[] = [];
+    let gross = 0, discount = 0, net = 0, vat = 0;
+    if (p.kind === "order" && p.order_id) {
+      const items = await this.ds.query(
+        `SELECT oi.product_code, oi.plan_id, oi.billing_interval, oi.lines, oi.subtotal, oi.discount, oi.net, oi.vat, pr.name AS product_name
+           FROM order_items oi JOIN products pr ON pr.code = oi.product_code WHERE oi.order_id = $1 ORDER BY oi.position, oi.id`, [p.order_id]);
+      const [q] = await this.ds.query(`SELECT q.vat_rate, c.* FROM orders o LEFT JOIN quotes q ON q.id = o.quote_id LEFT JOIN coupons c ON c.id = q.coupon_id WHERE o.id = $1`, [p.order_id]);
+      const rule = q?.discount_type ? toRule(q as CouponRow) : null;
+      const vatPercent = q?.vat_rate != null ? String(Number(q.vat_rate) * 100) : "5";
+      for (const it of items) {
+        const stored = ((it.lines as { lines?: StoredLine[] })?.lines ?? []);
+        const cart = { productCode: it.product_code, planId: it.plan_id, interval: it.billing_interval, lines: stored.map((l) => ({ ...l, refId: "" })) };
+        rows.push(...itemRows({
+          lines: stored, interval: it.billing_interval, productName: it.product_name, discount: toFils(it.discount), vat: toFils(it.vat), vatPercent,
+          discounted: (t) => !rule || (itemMatches(rule, cart) && inScope(rule, t)),
+        }));
+        gross += toFils(it.subtotal); discount += toFils(it.discount); net += toFils(it.net); vat += toFils(it.vat);
+      }
+    }
+    if (!rows.length) {
+      for (const l of lines) {
+        const n = toFils(l.net), v = toFils(l.vat);
+        rows.push({ description: l.description, detail: null, quantity: 1, uom: "Service", unitPrice: l.net, gross: l.net, discountPercent: "0", discount: "0.00", subtotal: l.net,
+          vatPercent: n > 0 ? String(Math.round((v * 10000) / n) / 100) : "0", vat: l.vat, total: l.total });
+        gross += n; net += n; vat += v;
+      }
+    }
+    const total = net + vat;
+    const wallet = Math.max(0, total - toFils(p.amount_due));
+    return { rows, totals: { gross: fromFils(gross), discount: fromFils(discount), net: fromFils(net), vat: fromFils(vat), total: fromFils(total), walletApplied: fromFils(wallet), amountDue: p.amount_due } };
   }
 
   private async ownedProforma(user: AuthUser, id: string): Promise<ProformaRow> {
