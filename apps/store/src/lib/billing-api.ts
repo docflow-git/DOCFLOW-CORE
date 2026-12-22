@@ -130,12 +130,22 @@ export const getWallet = (orgId: string) => call<WalletSummary>(`/billing/organi
 
 /* ---------- Bank transfer ---------- */
 
+/** One line of the proforma table, priced by Core. */
+export interface ProformaRow {
+  description: string; detail: string | null; quantity: number; uom: string;
+  unitPrice: string; gross: string; discountPercent: string; discount: string; subtotal: string; vatPercent: string; vat: string; total: string;
+}
 export interface Proforma {
   id: string; number: string; reference: string; kind: "order" | "renewal"; status: string; currency: string;
   amountDue: string; vat: string; net: string; validUntil: string;
   bankDetails: Record<string, string>;
   orderId: string | null;
   lines: { productCode: string; description: string; net: string; vat: string; total: string }[];
+  /** When the proforma was issued (the invoice date). */
+  issuedAt?: string;
+  billTo?: { name: string; addressLines: string[]; trn: string | null } | null;
+  rows?: ProformaRow[];
+  totals?: { gross: string; discount: string; net: string; vat: string; total: string; walletApplied: string; amountDue: string };
   receipt: { id: string; originalName: string; claimedAmount: string; scanStatus: string; uploadedAt: string } | null;
   rejection: { comment: string; at: string } | null;
 }
