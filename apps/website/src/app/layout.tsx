@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // `df-root` gives the page the DocFlow font and the small scoped CSS reset from @docflow/ui.
-    <html lang="en" dir="ltr">
+    <html lang="en" dir="ltr" data-scroll-behavior="smooth">
       <body className="df-root min-h-screen bg-background">
         <LocaleProvider>
           <AuthProvider>{children}</AuthProvider>

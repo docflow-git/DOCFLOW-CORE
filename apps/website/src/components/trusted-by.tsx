@@ -1,12 +1,14 @@
+import Link from "next/link";
+
 // Real partners: logo files live in public/logos. SVGs use currentColor, so they
 // are rendered as a CSS mask to pick up the text color.
 const partners = [
   {
     name: "Comfi",
-    domain: "comfi.ai",
     logo: "/logos/comfi.svg",
     ratio: 135 / 32,
-    href: "https://comfi.ai/",
+    // Our page about the partnership; it links on to the partner's own site.
+    href: "/partners/comfi",
     description:
       "Business capital in hours, not weeks. Comfi turns unpaid invoices into working capital for UAE SMEs within 24 hours, with no collateral and no endless paperwork.",
     tags: ["SME financing", "Invoice advance", "24h funding"],
@@ -38,11 +40,9 @@ function Partners() {
         {partners.map((p) => (
           <li key={p.name} className="reveal">
             {/* gradient hairline border */}
-            <a
+            <Link
               href={p.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${p.name} (opens in a new tab)`}
+              aria-label={`${p.name}: view more`}
               className="group block rounded-[28px] bg-gradient-to-br from-[#d9d2f5] via-[#ece8fa] to-[#f0dcf5] p-px transition duration-300 hover:-translate-y-1 hover:from-[#8b7cf6] hover:to-[#c88be8] hover:shadow-[0_30px_60px_-30px_rgba(107,85,214,.5)]"
             >
               <span className="grid items-center gap-8 rounded-[27px] bg-white p-6 text-left sm:grid-cols-[260px_1fr] sm:gap-10 sm:p-8">
@@ -77,12 +77,12 @@ function Partners() {
                     ))}
                   </span>
                   <span className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1b1530] px-5 py-2.5 text-sm font-semibold text-white transition group-hover:bg-[#6b55d6]">
-                    Visit {p.domain}
+                    View more
                     <span aria-hidden className="transition group-hover:translate-x-1">→</span>
                   </span>
                 </span>
               </span>
-            </a>
+            </Link>
           </li>
         ))}
       </ul>

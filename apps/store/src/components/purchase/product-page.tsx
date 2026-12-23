@@ -65,7 +65,9 @@ export function ProductPage({ code, fallbackName }: { code: string; fallbackName
             : `${product?.name ?? fallbackName} has no plan on sale at the moment. Check again later, or talk to our team.`}</p>
           <div className="flex gap-3">
             <Link href="/products" className={btnPrimary}>Back to My Products</Link>
-            <a href="mailto:support@docflow.ae?subject=Product%20availability" className={btnOutline}>Talk to our team</a>
+            {code === "einvoice"
+              ? <a href="https://business.docflow.ae/Account/Login?ReturnUrl=%2F" target="_blank" rel="noopener noreferrer" className={btnOutline}>Talk to our team</a>
+              : <a href="mailto:support@docflow.ae?subject=Product%20availability" className={btnOutline}>Talk to our team</a>}
           </div>
         </Panel>
       </ProductState>
