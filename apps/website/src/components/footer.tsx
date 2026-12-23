@@ -64,8 +64,8 @@ const link = "rounded text-[#66677D] no-underline outline-none hover:text-[#271F
 
 export function Footer({ className }: { className?: string }) {
   return (
-    <footer className={cn("bg-[#F8F8FC] px-6 pb-9 pt-14 text-base tracking-[-0.48px] text-[#66677D]", className)}>
-      <div className="mx-auto flex max-w-[1100px] flex-col gap-14">
+    <footer className={cn("bg-[#F8F8FC] px-4 pb-9 pt-14 sm:px-6 text-base tracking-[-0.48px] text-[#66677D]", className)}>
+      <div className="mx-auto flex max-w-[1232px] flex-col gap-14">
         <div className="flex flex-wrap gap-x-12 gap-y-8">
           <div className="flex flex-[2_1_300px] flex-col gap-10">
             <Link href="/all-products" aria-label="DocFlow home" className="inline-flex self-start rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">

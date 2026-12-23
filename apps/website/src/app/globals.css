@@ -37,3 +37,10 @@ body {
 }
 .landing-faq summary { cursor: pointer; list-style: none; }
 .landing-faq summary::-webkit-details-marker { display: none; }
+
+/* Smooth scrolling for in-page links (e.g. How it works, Eligibility, FAQ); off for people who prefer less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

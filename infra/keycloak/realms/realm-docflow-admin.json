@@ -74,19 +74,17 @@
           }
         }
       }
-    ],
-    "client": {
-      "kyb-platform": [
-        {
-          "name": "admin",
-          "description": "Manages KYB industry templates"
-        }
-      ]
-    }
+    ]
   },
   "defaultRole": {
     "name": "default-roles-docflow-admin"
   },
+  "scopeMappings": [
+    {
+      "client": "kyb-platform",
+      "roles": ["platform_admin"]
+    }
+  ],
   "clients": [
     {
       "clientId": "core-admin",
@@ -137,7 +135,7 @@
     {
       "clientId": "kyb-platform",
       "name": "DocFlow KYB Platform",
-      "description": "KYB platform admin screens (/platform). Staff, MFA. Access token aud kyb-platform-api, accepted by the KYB API on /v1/platform/* only.",
+      "description": "KYB platform admin screens (/platform). Staff, MFA. Access token aud kyb-platform-api (KYB API, /v1/platform/* only) and core-api (KYB asks Core /v1/admin/me). Platform access = Core's platform_admin; no client roles.",
       "baseUrl": "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/",
       "enabled": true,
       "publicClient": true,
@@ -149,7 +147,8 @@
       "frontchannelLogout": true,
       "fullScopeAllowed": false,
       "redirectUris": [
-        "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/"
+        "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/",
+        "$(env:KYB_WEB_URL:-http://localhost:5174)/platform/silent-check-sso.html"
       ],
       "webOrigins": [
         "$(env:KYB_WEB_URL:-http://localhost:5174)"
@@ -177,6 +176,17 @@
           "consentRequired": false,
           "config": {
             "included.custom.audience": "kyb-platform-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "core-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "core-api",
             "id.token.claim": "false",
             "access.token.claim": "true"
           }
