@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Check, Download, FileText, Upload } from "lucide-react";
+import { AlertTriangle, Check, Clock, Download, FileText, Upload } from "lucide-react";
 import { cn } from "@docflow/ui";
-import { getProforma, normaliseAmount, RECEIPT_MAX_BYTES, RECEIPT_TYPES, uploadReceipt, validateReceipt, type Proforma } from "@/lib/billing-api";
+import { downloadReceipt, getProforma, normaliseAmount, RECEIPT_MAX_BYTES, RECEIPT_TYPES, uploadReceipt, validateReceipt, type Proforma } from "@/lib/billing-api";
 import { aed, dateLabel, dateTimeLabel } from "@/lib/format";
 import { quoteErrorMessage } from "@/lib/use-quote";
+import { Modal } from "../members/modal";
 import { ProformaDocument } from "./proforma-document";
 import { ErrorBlock, LoadingBlock, MY_PRODUCTS } from "./checkout-parts";
 import { btnOutline, btnPrimary, inputClass, InfoStrip, Panel, Pill, PurchaseFrame, Split, type PillTone } from "./ui";
@@ -51,15 +52,15 @@ function useProforma() {
   const params = useSearchParams();
   const id = params.get("proforma") ?? params.get("id") ?? "";
   const [state, setState] = useState<{ status: "loading" } | { status: "ready"; p: Proforma } | { status: "error"; message: string } | { status: "none" }>({ status: "loading" });
-  const load = useCallback(() => {
+  const load = useCallback((quiet = false) => {
     if (!UUID.test(id)) { setState({ status: "none" }); return () => undefined; }
     let alive = true;
-    setState({ status: "loading" });
+    if (!quiet) setState({ status: "loading" });
     getProforma(id).then((p) => alive && setState({ status: "ready", p })).catch((e) => alive && setState({ status: "error", message: quoteErrorMessage(e) }));
     return () => { alive = false; };
   }, [id]);
   useEffect(() => load(), [load]);
-  return { state, reload: load, id };
+  return { state, reload: () => load(), refresh: () => load(true), id };
 }
 
 function NoProforma({ title }: { title: string }) {
@@ -141,7 +142,8 @@ export function ReceiptForm({ proforma, onUploaded }: { proforma: Proforma; onUp
 /* ---------- Bank transfer: awaiting payment ---------- */
 
 function BankTransferInner() {
-  const { state, reload, id } = useProforma();
+  const { state, reload, refresh, id } = useProforma();
+  const [submitted, setSubmitted] = useState(false);
   if (state.status === "none") return <NoProforma title="Bank transfer" />;
   const crumbs = [MY_PRODUCTS, { label: "Review and pay", href: "/products/checkout" }, { label: "Bank transfer" }];
   if (state.status === "loading") return <PurchaseFrame crumbs={crumbs} title="Bank transfer"><LoadingBlock>Loading your proforma…</LoadingBlock></PurchaseFrame>;
@@ -178,7 +180,7 @@ function BankTransferInner() {
 
             {s.canUpload && (
               <Panel title={p.receipt ? "Upload a different receipt" : "Upload the transfer receipt"} subtitle="Helps us match your payment faster.">
-                <ReceiptForm proforma={p} onUploaded={reload} />
+                <ReceiptForm proforma={p} onUploaded={() => { setSubmitted(true); refresh(); }} />
               </Panel>
             )}
           </>
@@ -191,6 +193,17 @@ function BankTransferInner() {
           </Panel>
         }
       />
+      <Modal open={submitted} title="Receipt under review" onClose={() => setSubmitted(false)} footer={<>
+        <button type="button" onClick={() => setSubmitted(false)} className={btnOutline}>Close</button>
+        <Link href="/subscriptions" className={btnPrimary}>Go to subscriptions</Link>
+      </>}>
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-primary" aria-hidden><Clock className="size-5" /></span>
+          <p className="m-0 text-sm text-muted-foreground">
+            Thanks, we received your receipt for {aed(p.amountDue, true)}. Our finance team is checking the transfer. Your plan activates once it is approved, and we email you when it is done.
+          </p>
+        </div>
+      </Modal>
     </PurchaseFrame>
   );
 }
@@ -203,6 +216,7 @@ function ProformaInner() {
   const { state, reload, id } = useProforma();
   const params = useSearchParams();
   const print = params.get("print") === "1";
+  const wantInvoice = params.get("doc") === "invoice";
   useEffect(() => {
     if (state.status === "ready" && print) { const t = window.setTimeout(() => window.print(), 300); return () => window.clearTimeout(t); }
   }, [state.status, print]);
@@ -213,6 +227,24 @@ function ProformaInner() {
   if (state.status === "error") return <PurchaseFrame crumbs={crumbs} title="Proforma invoice"><ErrorBlock title="We could not load your proforma." message={state.message} onRetry={reload} /></PurchaseFrame>;
   const p = state.p;
   const s = proformaStatus(p.status);
+  if (wantInvoice && p.invoice) {
+    return (
+      <PurchaseFrame crumbs={[{ label: "Transactions", href: "/transaction-history" }, { label: `Invoice ${p.invoice.number}` }]} title={`Invoice ${p.invoice.number}`} subtitle="Paid by bank transfer." aside={<Pill tone="success">Paid</Pill>}>
+        <Split
+          main={<ProformaDocument p={p} asInvoice />}
+          aside={
+            <Panel title="Invoice" subtitle={p.invoice.number}>
+              <p className="m-0 text-2xl font-medium">{aed(p.amountDue, true)}</p>
+              <p className="m-0 mt-1 text-xs text-muted-foreground">VAT included · paid {dateLabel(p.invoice.paidAt)}</p>
+              <button type="button" className={cn(btnPrimary, "mt-4 h-11 w-full print:hidden")} onClick={() => window.print()}><Download className="size-4" aria-hidden /> Download PDF</button>
+              {p.receipt && <button type="button" className={cn(btnOutline, "mt-3 w-full print:hidden")} onClick={() => void downloadReceipt(p.id).catch(() => undefined)}>Download your receipt</button>}
+              <Link href="/transaction-history" className={cn(btnOutline, "mt-3 w-full print:hidden")}>Back to transactions</Link>
+            </Panel>
+          }
+        />
+      </PurchaseFrame>
+    );
+  }
   return (
     <PurchaseFrame crumbs={crumbs} title={`Proforma invoice ${p.number}`} subtitle="Issued by DocFlow for your order." aside={<Pill tone={s.tone}>{s.label}</Pill>}>
       <Split

@@ -5,6 +5,7 @@ import { HttpException } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { PlaceOrder } from "./orders/orders.service";
 import { QuoteRequest } from "./orders/quote.service";
+import { transactionHistory } from "../organisations/transaction-history";
 import { buildKit, coupon, couponCode, organisation, person, plan, product, RUN, staff, type Kit, type Person } from "./test-kit";
 
 /**
@@ -286,6 +287,43 @@ d("bank transfer and finance (database)", () => {
       await k.bank.resolveException(a, e.id, "Matched to a refund");
       await fails(k.bank.resolveException(a, e.id, "again"), 409, "EXCEPTION_NOT_OPEN");
       assert.equal((await ds.query(`SELECT count(*)::int n FROM audit_log WHERE target_id = $1`, [e.id]))[0].n, 2);
+    });
+  });
+
+  describe("transaction history (My DocFlow)", () => {
+    const history = async (org: string, q: Record<string, unknown> = {}) => (await transactionHistory(ds, org, q)).items;
+    it("an unpaid bank transfer is listed as a proforma: awaiting payment, then under review, with the catalogue name", async () => {
+      const { u, org, p } = await bankOrder();
+      let rows = await history(org);
+      assert.equal(rows.length, 1);
+      assert.deepEqual([rows[0].kind, rows[0].status, rows[0].proformaId, rows[0].paymentMethod], ["proforma", "awaiting_payment", p.id, "bank_transfer"]);
+      assert.equal(rows[0].product, `Product ${BK} · Bank plan`, "display name comes from products and plans, not the code");
+      await upload(u, p.id, p.amount_due, p.public_ref);
+      rows = await history(org);
+      assert.equal(rows[0].status, "under_review");
+    });
+    it("a rejected transfer shows the finance reason", async () => {
+      const { org, p } = await submitted();
+      await k.bank.reject(await staff("fin-hist"), p.id, { comment: "Amount does not match" });
+      const [row] = await history(org);
+      assert.deepEqual([row.status, row.rejectionReason], ["rejected", "Amount does not match"]);
+    });
+    it("an approved bank transfer appears exactly once, as the paid invoice", async () => {
+      const { org, p } = await submitted();
+      await approve(await staff("fin-hist2"), p.id);
+      const rows = await history(org);
+      assert.equal(rows.filter((r) => r.proformaId === p.id).length, 1);
+      assert.deepEqual([rows[0].kind, rows[0].status, rows[0].paymentMethod], ["transaction", "paid", "bank_transfer"]);
+      const page = await transactionHistory(ds, org, { status: "paid" });
+      assert.equal(page.total, 1);
+      assert.equal((await transactionHistory(ds, org, { status: "awaiting_payment" })).total, 0);
+    });
+    it("expired proformas are listed as expired; void ones are not listed", async () => {
+      const a = await bankOrder(); const b = await bankOrder();
+      await ds.query(`UPDATE proformas SET status = 'expired' WHERE id = $1`, [a.p.id]);
+      await ds.query(`UPDATE proformas SET status = 'void' WHERE id = $1`, [b.p.id]);
+      assert.equal((await history(a.org))[0].status, "expired");
+      assert.equal((await history(b.org)).length, 0);
     });
   });
 });

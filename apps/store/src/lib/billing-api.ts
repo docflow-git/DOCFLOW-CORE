@@ -1,4 +1,5 @@
 import { call, json } from "./account";
+import { authFetch } from "./keycloak";
 
 /*
  * Customer billing API (Core). The browser sends identifiers only; every amount comes back from Core. Nothing here stores or
@@ -148,6 +149,8 @@ export interface Proforma {
   totals?: { gross: string; discount: string; net: string; vat: string; total: string; walletApplied: string; amountDue: string };
   receipt: { id: string; originalName: string; claimedAmount: string; scanStatus: string; uploadedAt: string } | null;
   rejection: { comment: string; at: string } | null;
+  /** The tax invoice issued when the transfer was approved. */
+  invoice?: { number: string; paidAt: string } | null;
 }
 export const getProforma = (id: string) => call<Proforma>(`/billing/proformas/${encodeURIComponent(id)}`);
 
@@ -168,6 +171,8 @@ export interface SubscriptionRow {
   status: string; trialEnd: string | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean;
   priceAmount: string; currency: string; billingInterval: "month" | "year"; intervalCount: number; createdAt: string;
   accessStatus: string; endsAt: string | null;
+  /** The unpaid bank transfer for this subscription (open, receipt_submitted, awaiting_second_approval, rejected), or null. */
+  bankTransferStatus?: string | null;
 }
 export const listSubscriptions = (orgId: string) => call<SubscriptionRow[]>(`/organisations/${encodeURIComponent(orgId)}/subscriptions`);
 
@@ -202,6 +207,10 @@ export interface InvoiceRow {
   id: string; invoiceNumber: string | null; productCode: string | null; planName: string | null; status: string; currency: string;
   amountDue: string; amountPaid: string; taxAmount: string | null; periodStart: string | null; periodEnd: string | null;
   issuedAt: string; paidAt: string | null; hostedInvoiceUrl: string | null; invoicePdfUrl: string | null; receiptUrl: string | null;
+  /** card | bank_transfer | none */
+  paymentMethod?: string | null;
+  /** The proforma a bank transfer paid, for its invoice and receipt. */
+  proformaId?: string | null;
 }
 export const listInvoices = (orgId: string) => call<InvoiceRow[]>(`/organisations/${encodeURIComponent(orgId)}/invoices`);
 
@@ -227,4 +236,15 @@ export function normaliseAmount(input: string): string | null {
   const s = input.replace(/[,\s]/g, "");
   const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(s);
   return m ? `${m[1]}.${(m[2] ?? "").padEnd(2, "0")}` : null;
+}
+
+/** Downloads the bank-transfer receipt the customer uploaded for a proforma (needs the bearer token, so not a plain link). */
+export async function downloadReceipt(proformaId: string): Promise<void> {
+  const res = await authFetch(`/api/v1/billing/proformas/${encodeURIComponent(proformaId)}/receipt/file`);
+  if (!res.ok) throw new Error(`Receipt request failed (${res.status})`);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "receipt";
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

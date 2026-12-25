@@ -56,7 +56,18 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
 };
 
 /** The status pill of a subscription row. The access status wins; a cancel at period end is called out. */
-export function subscriptionPill(s: Pick<SubscriptionRow, "status" | "accessStatus" | "cancelAtPeriodEnd">): { label: string; tone: Tone } {
+const BANK: Record<string, { label: string; tone: Tone }> = {
+  open: { label: "Bank transfer · awaiting payment", tone: "warning" },
+  receipt_submitted: { label: "Bank transfer · under review", tone: "info" },
+  awaiting_second_approval: { label: "Bank transfer · under review", tone: "info" },
+  rejected: { label: "Bank transfer · rejected", tone: "danger" },
+};
+
+/** True when the subscription opens its product (paid or in trial). A bank transfer still under review does not. */
+export const hasAccess = (s: Pick<SubscriptionRow, "accessStatus">) => s.accessStatus === "active" || s.accessStatus === "trialing";
+
+export function subscriptionPill(s: Pick<SubscriptionRow, "status" | "accessStatus" | "cancelAtPeriodEnd" | "bankTransferStatus">): { label: string; tone: Tone } {
+  if (s.bankTransferStatus && !hasAccess(s) && BANK[s.bankTransferStatus]) return BANK[s.bankTransferStatus];
   if (s.cancelAtPeriodEnd && (s.status === "active" || s.status === "trialing")) return { label: "Cancels at period end", tone: "warning" };
   return STATUS[s.accessStatus] ?? STATUS[s.status] ?? { label: s.status.replace(/_/g, " "), tone: "muted" };
 }

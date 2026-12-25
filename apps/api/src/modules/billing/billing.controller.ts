@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import type { Response } from "express";
+import { SkipResponseTransform } from "../../common/decorators/response-message.decorator";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
@@ -76,6 +78,13 @@ export class BillingController {
   // Param is proformaId, not id. OwnerGuard treats :id as an organisation id.
   @Get("proformas/:proformaId")
   proforma(@CurrentUser() user: AuthUser, @Param("proformaId", new ParseUUIDPipe()) id: string) { return this.bank.proformaFor(user, id); }
+
+  @Get("proformas/:proformaId/receipt/file") @SkipResponseTransform()
+  async receiptFile(@CurrentUser() user: AuthUser, @Param("proformaId", new ParseUUIDPipe()) id: string, @Res() res: Response) {
+    const f = await this.bank.ownReceiptFile(user, id);
+    res.setHeader("Content-Type", f.contentType); res.setHeader("Content-Disposition", `attachment; filename="${f.name.replace(/"/g, "")}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Cache-Control", "private, no-store"); res.end(f.body);
+  }
 
   @Post("proformas/:proformaId/receipt") @HttpCode(200) @BillingLimit()
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 21 * 1024 * 1024, files: 1 } }))
