@@ -10,6 +10,7 @@ import type { AuthUser } from "../auth/auth.types";
 import { UsersService } from "../users/users.service";
 import type { CreateOrganisationDto, OrganisationView } from "./organisations.dto";
 import { startProduct, type StartedProduct } from "./product-start";
+import { transactionHistory } from "./transaction-history";
 
 const COLUMNS = `id, public_code AS "publicCode", name, billing_email AS "billingEmail", status, created_at AS "createdAt"`;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{16,128}$/;
@@ -152,7 +153,10 @@ export class OrganisationsService {
               s.plan_id AS "planId", p.name AS "planName", p.seats_included AS "maxUsers",
               s.status, s.trial_end AS "trialEnd", s.current_period_end AS "currentPeriodEnd", s.cancel_at_period_end AS "cancelAtPeriodEnd",
               s.price_amount AS "priceAmount", s.currency, s.billing_interval AS "billingInterval", s.interval_count AS "intervalCount",
-              s.created_at AS "createdAt"
+              s.created_at AS "createdAt",
+              (SELECT pf.status FROM proformas pf JOIN order_items oi ON oi.order_id = pf.order_id     -- an unpaid bank transfer for this subscription
+                WHERE oi.subscription_id = s.id AND pf.kind = 'order' AND pf.status IN ('open','receipt_submitted','awaiting_second_approval','rejected')
+                ORDER BY pf.created_at DESC LIMIT 1) AS "bankTransferStatus"
          FROM subscriptions s JOIN plans p ON p.id = s.plan_id JOIN products pr ON pr.code = s.product_code
         WHERE s.org_id = $1
           AND s.status <> 'incomplete_expired'                       -- an abandoned checkout is not a subscription
@@ -165,13 +169,19 @@ export class OrganisationsService {
     return rows.map((r) => ({ ...r, accessStatus: accessStatus(r.status, r.trialEnd), endsAt: accessEndsAt(r.status, r.trialEnd, r.currentPeriodEnd) }));
   }
 
+  /** GET /v1/organisations/:id/transactions (owner only: OwnerGuard). Paid and refunded transactions plus unpaid bank transfers, paged in one query. */
+  transactions(orgId: string, query: unknown) {
+    return transactionHistory(this.ds, orgId, query);
+  }
+
   /** GET /v1/organisations/:id/invoices (owner only: OwnerGuard). Paid and refunded invoices only. Void and unpaid attempts stay in Admin. */
   invoices(orgId: string) {
     return this.ds.query(
       `SELECT id, invoice_number AS "invoiceNumber", product_code AS "productCode", plan_name AS "planName", status, currency,
               amount_due AS "amountDue", amount_paid AS "amountPaid", tax_amount AS "taxAmount",
               period_start AS "periodStart", period_end AS "periodEnd", issued_at AS "issuedAt", paid_at AS "paidAt",
-              hosted_invoice_url AS "hostedInvoiceUrl", invoice_pdf_url AS "invoicePdfUrl", receipt_url AS "receiptUrl"
+              hosted_invoice_url AS "hostedInvoiceUrl", invoice_pdf_url AS "invoicePdfUrl", receipt_url AS "receiptUrl",
+              payment_method AS "paymentMethod", proforma_id AS "proformaId"
          FROM transactions WHERE org_id = $1 AND status IN ('paid', 'refunded')
         ORDER BY issued_at DESC, id
         LIMIT 200`,

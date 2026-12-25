@@ -11,6 +11,9 @@ export async function queueNotice(m: EntityManager | DataSource, o: { dedupeKey:
   return rows.length > 0;
 }
 
+/** A page of My DocFlow for email buttons (MY_DOCFLOW_URL). The email shows the button only for an https address. */
+export const myDocflowLink = (path = "/") => `${(process.env.MY_DOCFLOW_URL ?? "http://localhost:3003").replace(/\/+$/, "")}${path}`;
+
 /** The owner's email for an organisation: the owner account if there is one, else the billing email. */
 export async function ownerEmail(m: EntityManager | DataSource, orgId: string): Promise<{ to: string; name: string }> {
   const [r] = await m.query(

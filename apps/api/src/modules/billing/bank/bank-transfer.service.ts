@@ -8,7 +8,7 @@ import { StorageService } from "../../storage/storage.service";
 import { auditStaff, auditAuto } from "../audit";
 import { BillingAccessService, type Owner } from "../billing-access.service";
 import { conflict, notFound, notYours, unprocessable } from "../billing-errors";
-import { ownerEmail, queueNotice } from "../billing-mail";
+import { myDocflowLink, ownerEmail, queueNotice } from "../billing-mail";
 import { BillingSettingsService } from "../billing-settings.service";
 import { fromFils, mulDiv, toFils } from "../pricing/money";
 import { FulfilmentService, type ItemRow } from "../orders/fulfilment.service";
@@ -84,9 +84,13 @@ export class BankTransferService {
     await queueNotice(m, {
       dedupeKey: `proforma_issued:${p.id}`, to: who.to, orgId: order.org_id,
       notice: {
-        subject: `Your DocFlow proforma ${number}`, heading: "Your proforma invoice is ready",
-        paragraphs: [`Hello ${who.name}, please transfer the amount below using the reference shown. Your products open after our finance team confirms the payment.`, `This proforma is valid until ${new Date(p.valid_until).toISOString().slice(0, 10)}.`],
-        rows: [["Proforma", number], ["Payment reference", p.public_ref], ["Amount to transfer", `AED ${p.amount_due}`], ...bankNoticeRows(p.bank_details)],
+        subject: `Your DocFlow proforma ${number}`, heading: "Your proforma invoice is ready", tone: "info",
+        paragraphs: [`Hello ${who.name}, thank you for your order. Please transfer the amount below to our bank account and write the payment reference on the transfer.`, "When the transfer is done, upload the receipt in My DocFlow. Your products open as soon as our finance team confirms the payment."],
+        highlight: { label: "Amount to transfer", value: `AED ${p.amount_due}`, note: `Payment reference: ${p.public_ref}` },
+        rowsTitle: "Bank details",
+        rows: [["Proforma", number], ["Payment reference", p.public_ref], ["Valid until", new Date(p.valid_until).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Dubai" })], ...bankNoticeRows(p.bank_details)],
+        ctaUrl: myDocflowLink(`/products/checkout/bank-transfer?proforma=${p.id}`), ctaLabel: "Upload your receipt",
+        footnote: "Without the payment reference we cannot match your transfer.",
       },
     });
     return p as ProformaRow;
@@ -101,6 +105,8 @@ export class BankTransferService {
     const lines = await this.ds.query(`SELECT product_code AS "productCode", description, net, vat, total FROM proforma_lines WHERE proforma_id = $1`, [p.id]);
     const [org] = await this.ds.query(`SELECT name, legal_name, address_line1, address_line2, city, emirate, po_box, country, trn FROM organisations WHERE id = $1`, [p.org_id]);
     const invoice = await this.invoiceRows(p, lines);
+    const [paid] = await this.ds.query(
+      `SELECT COALESCE(core_invoice_number, invoice_number) AS number, paid_at AS "paidAt" FROM transactions WHERE proforma_id = $1 AND status = 'paid' ORDER BY paid_at DESC LIMIT 1`, [p.id]);
     return {
       id: p.id, number: p.number, reference: p.public_ref, kind: p.kind, status: p.status, currency: "AED", amountDue: p.amount_due, vat: p.vat_amount, net: p.net_amount,
       validUntil: p.valid_until, issuedAt: p.created_at, bankDetails: p.bank_details, orderId: p.order_id, lines, receipt: receipt ?? null,
@@ -110,6 +116,8 @@ export class BankTransferService {
         trn: org.trn,
       } : null,
       rows: invoice.rows, totals: invoice.totals,
+      /** The tax invoice issued when finance approved the transfer, or null. */
+      invoice: p.status === "approved" && paid ? { number: paid.number, paidAt: paid.paidAt } : null,
       rejection: p.status === "rejected" && rej ? { comment: rej.comment, at: rej.at } : null,
     };
   }
@@ -230,6 +238,14 @@ export class BankTransferService {
     const exceptions = await this.ds.query(`SELECT id, type, claimed_amount AS "claimedAmount", expected_amount AS "expectedAmount", reference, status, note, created_at AS "createdAt" FROM finance_exceptions WHERE proforma_id = $1 ORDER BY created_at`, [id]);
     const lines = await this.ds.query(`SELECT product_code AS "productCode", description, net, vat, total FROM proforma_lines WHERE proforma_id = $1`, [id]);
     return { ...p, receipts, decisions, exceptions, lines };
+  }
+
+  /** The customer's own latest receipt for a proforma (owner only). */
+  async ownReceiptFile(user: AuthUser, proformaId: string) {
+    const p = await this.ownedProforma(user, proformaId);
+    const [r] = await this.ds.query(`SELECT id FROM bank_receipts WHERE proforma_id = $1 ORDER BY uploaded_at DESC LIMIT 1`, [p.id]);
+    if (!r) throw notFound("Receipt not found");
+    return this.receiptFile(r.id);
   }
 
   async receiptFile(receiptId: string) {

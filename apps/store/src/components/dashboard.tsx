@@ -6,7 +6,7 @@ import { ArrowRight, CalendarClock, CreditCard, FileText, Gift, Layers, Receipt 
 import { cn } from "@docflow/ui";
 import { aed, dateLabel } from "@/lib/format";
 import { getKeycloak } from "@/lib/keycloak";
-import { intervalLabel, invoicePill, isLive, nextRenewal, safeUrl, subscriptionPill, useInvoices, useSubscriptions, useWallet } from "@/lib/billing-data";
+import { hasAccess, intervalLabel, invoicePill, isLive, nextRenewal, safeUrl, subscriptionPill, useInvoices, useSubscriptions, useWallet } from "@/lib/billing-data";
 import { DataState } from "./data-state";
 import { DashboardShell } from "./dashboard-shell";
 
@@ -78,7 +78,7 @@ export function Dashboard() {
                     <ul className="m-0 list-none divide-y divide-border p-0">
                       {live.slice(0, 5).map((s) => {
                         const pill = subscriptionPill(s);
-                        const appUrl = safeUrl(s.productUrl);
+                        const appUrl = hasAccess(s) ? safeUrl(s.productUrl) : null;
                         return (
                           <li key={s.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
                             <span className="grid size-11 place-items-center rounded-xl bg-brand-gradient text-base font-semibold text-white">{s.productName[0]}</span>

@@ -47,7 +47,8 @@ const TH = "px-1.5 py-3 text-center font-medium";
 const TD = "px-1.5 py-3 text-center";
 
 /** The proforma invoice, laid out like DocFlow's tax invoices. Prints on its own (A4) when the customer downloads it. */
-export function ProformaDocument({ p }: { p: Proforma }) {
+export function ProformaDocument({ p, asInvoice = false }: { p: Proforma; asInvoice?: boolean }) {
+  const inv = asInvoice ? p.invoice ?? null : null;
   const issuer = splitIssuer(p.bankDetails);
   const rows: ProformaRow[] = p.rows ?? [];
   const t = p.totals;
@@ -62,7 +63,8 @@ export function ProformaDocument({ p }: { p: Proforma }) {
         #proforma-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }`}</style>
 
-      <h2 className="m-0 text-center text-[26px] font-semibold text-[#1d1d2b]">Proforma Invoice</h2>
+      <h2 className="m-0 text-center text-[26px] font-semibold text-[#1d1d2b]">{inv ? "Tax Invoice" : "Proforma Invoice"}</h2>
+      {inv && <p className="m-0 mt-1 text-center"><span className="inline-block rounded-full bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-700">PAID BY BANK TRANSFER</span></p>}
 
       <div className="mt-2 flex flex-wrap justify-between gap-6">
         <div className="max-w-[340px] text-[13px] leading-snug">
@@ -77,10 +79,11 @@ export function ProformaDocument({ p }: { p: Proforma }) {
           )}
         </div>
         <div className="text-[13px] leading-snug text-muted-foreground sm:text-right">
-          <p className="m-0 text-xl font-semibold text-[#1d1d2b]">{p.number}</p>
+          <p className="m-0 text-xl font-semibold text-[#1d1d2b]">{inv ? inv.number : p.number}</p>
+          {inv && <p className="m-0 mt-1">Proforma: {p.number}</p>}
           <p className="m-0 mt-1">Reference: {p.reference}</p>
-          {date && <p className="m-0">Invoice date: {date}</p>}
-          <p className="m-0">Valid until: {String(p.validUntil).slice(0, 10)}</p>
+          {inv ? <p className="m-0">Invoice date: {String(inv.paidAt).slice(0, 10)}</p> : date && <p className="m-0">Invoice date: {date}</p>}
+          {!inv && <p className="m-0">Valid until: {String(p.validUntil).slice(0, 10)}</p>}
         </div>
       </div>
 

@@ -7,7 +7,7 @@ import { writeOutboxEvent } from "../../outbox/outbox-writer";
 import { TransactionRecorderService } from "../../transactions/transaction-recorder.service";
 import { auditAuto } from "../audit";
 import { conflict } from "../billing-errors";
-import { queueNotice, ownerEmail } from "../billing-mail";
+import { myDocflowLink, queueNotice, ownerEmail } from "../billing-mail";
 import { BillingSettingsService } from "../billing-settings.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { fromFils, toFils } from "../pricing/money";
@@ -169,15 +169,20 @@ export class FulfilmentService {
   private async sendConfirmation(m: EntityManager, order: OrderRow, items: ItemRow[]) {
     const who = await ownerEmail(m, order.org_id);
     const names = (await m.query(`SELECT p.id, pr.name AS product, p.name AS plan FROM plans p JOIN products pr ON pr.code = p.product_code WHERE p.id = ANY($1::uuid[])`, [items.map((i) => i.plan_id)])) as { id: string; product: string; plan: string }[];
+    const bank = order.payment_method === "bank_transfer";
+    const rows: [string, string][] = [
+      ...items.map((i): [string, string] => { const n = names.find((x) => x.id === i.plan_id); return [`${n?.product ?? i.product_code} (${n?.plan ?? "plan"})`, `AED ${i.total}`]; }),
+      ["Order reference", order.public_ref], ["Paid by", bank ? "Bank transfer" : order.payment_method === "card" ? "Card" : "No payment needed"],
+    ];
+    const common = { tone: "success" as const, highlight: { label: "Order total", value: `AED ${order.total}`, note: "VAT included" }, rowsTitle: "Order summary", rows, ctaUrl: myDocflowLink("/products"), ctaLabel: "Open my products" };
     await queueNotice(m, {
       dedupeKey: `order_paid:${order.id}`, to: who.to, orgId: order.org_id,
-      notice: {
-        subject: "Your DocFlow order is confirmed", heading: "Thank you, your order is confirmed",
-        paragraphs: [`Hello ${who.name}, your payment was received and your products are now active.`],
-        rows: [
-          ...items.map((i): [string, string] => { const n = names.find((x) => x.id === i.plan_id); return [`${n?.product ?? i.product_code} (${n?.plan ?? "plan"})`, `AED ${i.total}`]; }),
-          ["Order total", `AED ${order.total}`], ["Reference", order.public_ref],
-        ],
+      notice: bank ? {
+        ...common, subject: "Your bank transfer is approved", heading: "Your bank transfer is approved",
+        paragraphs: [`Hello ${who.name}, good news: our finance team confirmed your bank transfer.`, "Your plan is now active. You can open your products from My DocFlow right away."],
+      } : {
+        ...common, subject: "Your DocFlow order is confirmed", heading: "Thank you, your order is confirmed",
+        paragraphs: [`Hello ${who.name}, we received your payment. Your products are now active and ready to use.`],
       },
     });
   }

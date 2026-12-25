@@ -9,7 +9,8 @@ import { btnDark, btnSoft, Chevron, Heading, ink, LandingRoot, Lead, muted } fro
  * The site's own Navbar and Footer wrap it (see app/partners/comfi/page.tsx).
  */
 
-const COMFI_URL = "https://comfi.ai/";
+/** DocFlow partner landing page on Comfi; the UTM tags credit visits to DocFlow. */
+const COMFI_URL = "https://comfi.ai/landing/docflow?utm_source=recLV2xKeewo3MzoM_partner&utm_medium=website";
 
 const STEPS: [title: string, text: string][] = [
   ["Apply with Comfi", "Share your company documents with Comfi so it can assess your business and confirm the terms available to you."],

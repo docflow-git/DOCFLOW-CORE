@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, UnprocessableEntityException, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, UnprocessableEntityException, UseGuards } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { OrgCreateLimit } from "../../common/decorators/rate-limit.decorator";
 import { OwnerGuard } from "../../common/guards/owner.guard";
@@ -52,6 +52,13 @@ export class OrganisationsController {
   @UseGuards(OwnerGuard)
   subscriptions(@Param("id", new ParseUUIDPipe()) id: string) {
     return this.organisations.subscriptions(id);
+  }
+
+  /** GET /v1/organisations/:id/transactions?status=&q=&page=&pageSize= (owner only). Transaction History. */
+  @Get(":id/transactions")
+  @UseGuards(OwnerGuard)
+  transactions(@Param("id", new ParseUUIDPipe()) id: string, @Query() query: Record<string, string>) {
+    return this.organisations.transactions(id, query);
   }
 
   /** GET /v1/organisations/:id/invoices (owner only). */
