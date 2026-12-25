@@ -57,9 +57,9 @@ export function yearlyLabels(monthly: string, yearly: string | null) {
 export class CatalogueService {
   constructor(private readonly ds: DataSource, private readonly settings: BillingSettingsService) {}
 
-  /** Public store view. A product with no active public plan comes back with `onSale: false` and no plans. */
+  /** Public store view. Retired products are left out (hidden from customers). A product with no active public plan comes back with `onSale: false` and no plans. */
   async publicCatalogue(productCode?: string) {
-    const products = await this.ds.query(`SELECT code, name, status FROM products WHERE ($1::text IS NULL OR code = $1) ORDER BY name`, [productCode ?? null]);
+    const products = await this.ds.query(`SELECT code, name, status FROM products WHERE status <> 'retired' AND ($1::text IS NULL OR code = $1) ORDER BY name`, [productCode ?? null]);
     const plans = (await this.ds.query(
       `SELECT * FROM plans WHERE status = 'active' AND is_public AND ($1::text IS NULL OR product_code = $1) ORDER BY sort_order, created_at`, [productCode ?? null])) as PlanRow[];
     const extras = (await this.ds.query(

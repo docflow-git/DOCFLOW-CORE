@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { productInCart, useCart } from "@/lib/cart";
 import { fromPrice, useCatalogue } from "@/lib/catalogue";
+import { fetchPublicProducts } from "@/lib/account";
 import { metaFor } from "@/lib/products";
 import { useCurrentOrg, useSelectedOrg } from "@/lib/orgs";
 import { DashboardShell } from "../dashboard-shell";
@@ -17,6 +19,7 @@ export function ProductsCatalog() {
   const current = useCurrentOrg();
   const { status, catalogue, error, reload } = useCatalogue();
   const held = new Map((current?.products ?? []).map((p) => [p.code, p.status]));
+  const appUrls = useProductAppUrls();
 
   return (
     <DashboardShell>
@@ -45,6 +48,8 @@ export function ProductsCatalog() {
           const inCart = productInCart(cart, p.code);
           const price = fromPrice(p);
           const status = held.get(p.code);
+          // Bought (active or in trial) and the product has its own app: open the product itself, not its plans.
+          const appUrl = status === "active" || status === "trialing" ? appUrls.get(p.code) : undefined;
           return (
             <article key={p.code} className={cn("flex flex-col rounded-2xl border bg-white p-5", inCart ? "border-primary" : "border-border")}>
               <div className="flex items-start gap-3">
@@ -60,14 +65,32 @@ export function ProductsCatalog() {
               {p.code === "suite" && !p.onSale && (
                 <p className="m-0 mb-4 rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">Suite plans, including HR and Inventory modules, will be updated.</p>
               )}
-              <Link href={meta.href} className={cn(btnPrimary, "mt-auto h-11 w-full")}>
-                Open product <ArrowRight className="size-4" aria-hidden />
-              </Link>
-              <p className="m-0 mt-2 text-center text-xs text-muted-foreground">{inCart ? "In your cart. Opens your selection" : p.onSale ? "Opens plans and prices" : "Opens the product page"}</p>
+              {appUrl ? (
+                <a href={appUrl} className={cn(btnPrimary, "mt-auto h-11 w-full")}>
+                  Go to {p.name} <ArrowRight className="size-4" aria-hidden />
+                </a>
+              ) : (
+                <Link href={meta.href} className={cn(btnPrimary, "mt-auto h-11 w-full")}>
+                  Open product <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              )}
             </article>
           );
         })}
       </div>
     </DashboardShell>
   );
+}
+
+/** Each product's own app address (Core's products table), by code. Only web addresses; empty until loaded or if the request fails. */
+function useProductAppUrls(): Map<string, string> {
+  const [urls, setUrls] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    fetchPublicProducts()
+      .then((ps) => { if (alive) setUrls(new Map(ps.filter((p) => /^https?:\/\//i.test(p.appUrl)).map((p) => [p.code, p.appUrl]))); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  return urls;
 }

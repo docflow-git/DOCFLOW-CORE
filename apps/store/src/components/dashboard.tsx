@@ -78,12 +78,18 @@ export function Dashboard() {
                     <ul className="m-0 list-none divide-y divide-border p-0">
                       {live.slice(0, 5).map((s) => {
                         const pill = subscriptionPill(s);
+                        const appUrl = safeUrl(s.productUrl);
                         return (
                           <li key={s.id} className="flex flex-wrap items-center gap-4 py-4 first:pt-0 last:pb-0">
                             <span className="grid size-11 place-items-center rounded-xl bg-brand-gradient text-base font-semibold text-white">{s.productName[0]}</span>
                             <div className="min-w-0 flex-1">
                               <p className="m-0 font-semibold">{s.productName}</p>
                               <p className="m-0 text-sm text-muted-foreground">{s.planName} · {intervalLabel(s.billingInterval)}</p>
+                              {appUrl && (
+                                <a href={appUrl} className={cn(linkClass, "mt-1")}>
+                                  Go to {s.productName.replace(/^DocFlow\s+/i, "")} dashboard <ArrowRight className="size-4" aria-hidden />
+                                </a>
+                              )}
                             </div>
                             <div className="text-right">
                               <p className="m-0 font-semibold">{aed(s.priceAmount, true)}<span className="text-xs font-normal text-muted-foreground"> / {s.billingInterval}</span></p>
