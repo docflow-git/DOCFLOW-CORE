@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Building2, Check, ChevronDown, CreditCard, FileText, Gift, HelpCircle, LayoutGrid, LogOut, Menu, Package, Plus, Receipt, RotateCw, Search, Settings, ShoppingCart, User, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, ChevronDown, CreditCard, Gift, HelpCircle, LayoutGrid, LogOut, Menu, Package, Plus, Receipt, RotateCw, Search, Settings, ShoppingCart, User, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import { cn } from "@docflow/ui";
 import { getKeycloak } from "@/lib/keycloak";
 import { cartCount, useCart } from "@/lib/cart";
@@ -28,7 +28,6 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Subscriptions", href: "/subscriptions", icon: CreditCard, ownerOnly: true },
       { label: "Transactions", href: "/transaction-history", icon: Receipt, ownerOnly: true },
-      { label: "Invoices", href: "/invoices", icon: FileText, ownerOnly: true },
       { label: "Cashback & Rewards", href: "/rewards", icon: Gift, ownerOnly: true },
       { label: "Referral Program", href: "/refer-and-earn", icon: Users, ownerOnly: true },
     ],
