@@ -4,8 +4,8 @@ import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
 
 export const metadata: Metadata = {
-  title: "Invoice financing with Comfi | DocFlow",
-  description: "Use eligible unpaid invoices to access working capital with Comfi, DocFlow's financing partner for UAE businesses.",
+  title: "Invoice discounting with Comfi | DocFlow",
+  description: "Unlock working capital from your outstanding invoices with Comfi, DocFlow's partner for UAE businesses.",
 };
 
 export default function ComfiPage() {

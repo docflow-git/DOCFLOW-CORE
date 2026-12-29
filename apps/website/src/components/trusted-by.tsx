@@ -10,8 +10,8 @@ const partners = [
     // Our page about the partnership; it links on to the partner's own site.
     href: "/partners/comfi",
     description:
-      "Business capital in hours, not weeks. Comfi turns unpaid invoices into working capital for UAE SMEs within 24 hours, with no collateral and no endless paperwork.",
-    tags: ["SME financing", "Invoice advance", "24h funding"],
+      "Get paid upfront on your invoices. Comfi helps UAE SMEs unlock working capital from their outstanding invoices, with funds typically in your account within 1 working day of invoice approval and no collateral needed.",
+    tags: ["Invoice discounting", "Working capital", "Funds within 1 working day"],
   },
 ];
 
